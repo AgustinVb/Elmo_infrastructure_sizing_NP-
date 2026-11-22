@@ -24,6 +24,17 @@ en este orden y por grupos de estaciones (las simetricas juntas, --grupos):
              las filas de capacidad; Fase 2, esa inversion evaluada (todas las estaciones
              juntas y despues cada estacion sola, las demas en la incumbente)
 
+--baas BAT,CARG (con los datos RED_BAAS, data/Tesis_final/DCH/armar_datos_baas.py): en vez
+de la escalera, el diseño del proveedor, BAT baterias de estacion y CARG cargadores por LHD
+activo, fijo; solo se mueven la subestacion y la potencia contratada (--movs punta,ssee).
+Con --solucion, la solucion propia de la misma tasa es solo SEMILLA (no incumbente): MIP
+start de la operacion de los LHD y piso de produccion por estacion. Sin ella, 0,5C no
+encontro operacion en (año 7, station_3) en 600 s, con un diseño que domina al propio.
+
+--diseno (con --solucion de OTRA tasa): evaluacion cruzada, la inversion de esa solucion en
+estos datos con su operacion como semilla, y despues los movimientos de --movs (p. ej. el
+diseño de 1C a 0,5C: los mismos equipos con cargadores a mitad de potencia).
+
 --por_estacion: los bloques de dia se parten en macrobloques por estacion y un bloque
 de red (BendersDias, Particion); cambiar una estacion solo re-resuelve sus macrobloques
 (4 LHD en vez de 12) y cada estacion produce al menos lo que producia en la incumbente.
@@ -62,6 +73,7 @@ from src.optimization.decomposition.benders_dias import BendersDias      # noqa:
 from src.optimization.decomposition.lshaped import LShaped               # noqa: E402
 from src.optimization.opt_model import OptModel                          # noqa: E402
 
+GRB_UNDEFINED = 1e101       # gurobipy.GRB.UNDEFINED: valor de Start "sin dato"
 FAM = ("X", "N_bays", "N_batteries", "N_chargers")
 FAM_N = ("N_bays", "N_batteries", "N_chargers")
 
@@ -99,12 +111,16 @@ class Recorte:
         # Incumbente: la solucion JSON cargada en el OptModel, pulida. Sin --solucion
         # se parte de cero (UB infinita) y la primera escalera factible es la incumbente;
         # P_pot arranca en p_peak para que los dias de punta no fallen por la potencia.
+        # Con --baas la solucion dada es solo SEMILLA (ver _starts): no es incumbente, asi
+        # que el diseño BAAS se acepta aunque cueste mas.
+        self.semilla = bool(a.solucion and (a.baas or a.diseno))
         if a.solucion:
             vec0 = np.zeros(P.nv)
             for j, n in enumerate(P.nombre):
                 vd = self.por_var.get(n)
                 v = value(vd, exception=False) if vd is not None else None
                 vec0[j] = 0.0 if v is None else v
+        if a.solucion and not self.semilla:
             costo, completo = self.ls.pulir_flexible(vec0)
             if costo is None:
                 raise SystemExit("la solucion dada no pasa el pulido")
@@ -112,11 +128,13 @@ class Recorte:
             self._starts()
         else:
             costo = float("inf")
-            self.UB, self.vec = costo, np.zeros(P.nv)
+            self.UB, self.vec = costo, (vec0 if self.semilla else np.zeros(P.nv))
             p_peak = float(value(self.om.model.p_peak))
             for j in P.maestro_vars:
                 if P.nombre[j].startswith("P_pot("):
                     self.vec[j] = p_peak
+            if self.semilla:
+                self._starts()
         self.historia = [{"t": self._t(), "mov": "inicial", "ub": costo}]
         self.log(f"incumbente {costo:,.2f}; años {self.years[0]}-{self.years[-1]}; "
                  f"LHD activos por estacion {self.activos}")
@@ -146,16 +164,29 @@ class Recorte:
             self.log(f"sin LHD activos por estacion ({e}); el movimiento construir no se usa")
         return out
 
+    # Inventarios de la estacion: con la semilla BAAS no se dan como MIP start (el pool
+    # del proveedor es mas grande que el de la solucion propia: S + X_dch = N_batteries
+    # no calza); Gurobi los completa a partir de la operacion de los LHD.
+    INVENTARIO = ("S", "Sv", "X_dch", "X_ini", "W")
+
     def _starts(self):
-        for s in self.bd.subs:
-            s.start = ([round(self.vec[s.loc[k]]) for k in s.ent_loc]
-                       if self.UB < float("inf") else None)
         P = self.P
+        incumbente = self.UB < float("inf")
+        con_vec = incumbente or self.semilla
+        for s in self.bd.subs:
+            if not con_vec:
+                s.start = None
+            elif incumbente:
+                s.start = [round(self.vec[s.loc[k]]) for k in s.ent_loc]
+            else:                                      # semilla BAAS: start parcial
+                s.start = [GRB_UNDEFINED if P.nombre[s.loc[k]].split("(", 1)[0] in self.INVENTARIO
+                           else round(self.vec[s.loc[k]]) for k in s.ent_loc]
         if P.por_estacion:
-            # Cada estacion produce al menos lo que producia en la incumbente: las que
-            # no se re-resuelven quedan con su operacion y la suma cumple la meta.
+            # Cada estacion produce al menos lo que producia en la incumbente (o en la
+            # semilla): las que no se re-resuelven quedan con su operacion y la suma cumple
+            # la meta. Sin ninguna, su parte de la meta (piso_natural).
             P.piso = ({k: float(P.energia(self.vec, k)) for k in P.piso_natural}
-                      if self.UB < float("inf") else dict(P.piso_natural))
+                      if con_vec else dict(P.piso_natural))
 
     def trayectorias(self, vec=None):
         v = self.vec if vec is None else vec
@@ -243,8 +274,11 @@ class Recorte:
             afect = [b for b, s in enumerate(bd.subs)
                      if b not in hechos or any(abs(xx[j] - hechos[b]["cop"][kk]) > 1e-6
                                                for kk, j in enumerate(s.cop))]
+            # Sin incumbente (escalera o diseño BAAS) se resuelven todos: con la semilla
+            # BAAS, self.vec es la operacion propia, que no vale como solucion.
             afect = [b for b in afect
-                     if b in hechos or any(abs(xx[j] - self.vec[j]) > 1e-6 for j in bd.subs[b].cop)]
+                     if self.UB == float("inf") or b in hechos
+                     or any(abs(xx[j] - self.vec[j]) > 1e-6 for j in bd.subs[b].cop)]
             if not afect:
                 break
             if punta:
@@ -560,6 +594,38 @@ class Recorte:
             S[k] = max(1, min(tp["n_ssee_k"], ceil(L * p_ch / P_SSEE_STEP - 1e-9)))
         return T, S
 
+    def diseno_baas(self):
+        """Diseño BAAS (--baas BAT,CARG): por cada LHD activo de la estacion, BAT baterias
+        de estacion y CARG cargadores, los que entrega el proveedor (la bateria a bordo no
+        es del pool). Maximo acumulado en los años: el stock del modelo no baja, asi que en
+        el cierre quedan las del año pico (gratis para la mina con los datos RED_BAAS).
+        Bahias: las minimas que piden las filas de capacidad. Subestacion: la que usan
+        todos los cargadores a la vez, hasta el tope (el movimiento ssee la baja)."""
+        from math import ceil
+        from src.optimization.functions import P_SSEE_STEP
+        bat_lhd, carg_lhd = (int(x) for x in self.a.baas.split(","))
+        T, S = self.trayectorias()
+        p_ch = float(value(self.om.model.p_charger))
+        for k, tp in self.tope.items():
+            act = self.activos.get(k)
+            if not act:
+                raise SystemExit(f"--baas: sin LHD activos por estacion para {k}")
+            por_bahia = tp["N_chargers"] // tp["N_bays"]
+            bat_bahia = tp["N_batteries"] // tp["N_bays"]
+            acum = 0
+            for i, y in enumerate(self.years):
+                acum = max(acum, act.get(y, 0))
+                bat, ch = bat_lhd * acum, carg_lhd * acum
+                b = max(ceil(bat / bat_bahia), ceil(ch / por_bahia))
+                if not (b <= ch <= bat and b <= tp["N_bays"] and bat <= tp["N_batteries"]):
+                    raise SystemExit(f"--baas {self.a.baas}: {k} año {y} ({acum} LHD) pide {bat} "
+                                     f"baterias, {ch} cargadores y {b} bahias; no cumple "
+                                     "bahias <= cargadores <= baterias o los topes de la estacion")
+                T[("X", k)][i] = 1
+                T[("N_batteries", k)][i], T[("N_chargers", k)][i], T[("N_bays", k)][i] = bat, ch, b
+            S[k] = max(1, min(tp["n_ssee_k"], ceil(T[("N_chargers", k)][-1] * p_ch / P_SSEE_STEP - 1e-9)))
+        return T, S
+
     def bajar_tope(self, grupo, f):
         mejoro = False
         while self.tiempo():
@@ -617,7 +683,27 @@ class Recorte:
     def correr(self):
         grupos = [g.split(",") for g in self.a.grupos.split("|")]
         movs = set(self.a.movs.split(","))
-        for L in (int(x) for x in self.a.escalera.split(",") if x):
+        if self.a.baas:
+            T, S = self.diseno_baas()
+            for k in sorted(self.tope):
+                self.log(f"   BAAS {k}: bahias {T[('N_bays', k)]} cargadores {T[('N_chargers', k)]} "
+                         f"baterias {T[('N_batteries', k)]} ssee {S[k]}")
+            self.evaluar(T, S, f"diseño BAAS {self.a.baas}")
+            if self.UB == float("inf"):
+                self.log("FINAL: el diseño BAAS no tiene operacion")
+                return
+        elif self.a.diseno:
+            # Evaluacion cruzada: la inversion de --solucion (otra tasa) en estos datos, con su
+            # operacion como semilla; despues siguen los movimientos de --movs.
+            T, S = self.trayectorias()
+            for k in sorted(self.tope):
+                self.log(f"   diseño {k}: bahias {T[('N_bays', k)]} cargadores {T[('N_chargers', k)]} "
+                         f"baterias {T[('N_batteries', k)]} ssee {S[k]}")
+            self.evaluar(T, S, f"diseño de {self.a.solucion}")
+            if self.UB == float("inf"):
+                self.log("FINAL: el diseño dado no tiene operacion en estos datos")
+                return
+        for L in (int(x) for x in self.a.escalera.split(",") if x and not (self.a.baas or self.a.diseno)):
             if not self.tiempo():
                 break
             T, S = self.escalera(L)
@@ -670,7 +756,7 @@ def main():
     ap.add_argument("--n_years", type=int, default=11)
     ap.add_argument("--days_per_year", type=int, choices=[1, 2, 4], default=2)
     ap.add_argument("--consumption_model", choices=["wp1", "wp2"], default="wp2")
-    ap.add_argument("--pause_scheme", choices=["det", "dch"], default="dch")
+    ap.add_argument("--pause_scheme", choices=["det", "dch", "det_v2"], default="dch")
     ap.add_argument("--solucion", default=None,
                     help="carpeta con los JSON de la incumbente (sin ella: desde cero, con la escalera)")
     ap.add_argument("--grupos", default="station_1|station_2,station_3",
@@ -688,8 +774,23 @@ def main():
     ap.add_argument("--p_ssee_max", type=float, default=1500.0)
     ap.add_argument("--por_estacion", action="store_true",
                     help="macrobloques por estacion (ver el docstring); habilita el movimiento macro")
+    ap.add_argument("--baas", default=None, metavar="BAT,CARG",
+                    help="caso BAAS (datos RED_BAAS): baterias de estacion y cargadores por LHD "
+                         "activo, fijos (los entrega el proveedor); solo admite --movs punta,ssee,operar. "
+                         "Con --solucion (la propia de la misma tasa) esa solucion es solo semilla: "
+                         "MIP start de la operacion de los LHD y piso de produccion por estacion")
+    ap.add_argument("--diseno", action="store_true",
+                    help="evaluacion cruzada: la INVERSION de --solucion (p. ej. la de otra tasa) se "
+                         "evalua en estos datos con su operacion como semilla (no es incumbente) y "
+                         "despues siguen los movimientos de --movs")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    if a.diseno and (not a.solucion or a.baas):
+        ap.error("--diseno necesita --solucion y no se combina con --baas")
+    if a.baas:
+        otros = set(a.movs.split(",")) - {"punta", "ssee", "operar"}
+        if otros:
+            ap.error(f"--baas: los movimientos {sorted(otros)} cambiarian el equipo del proveedor")
     os.makedirs(a.out, exist_ok=True)
     r = Recorte(a)
     if r.UB < float("inf"):

@@ -37,7 +37,14 @@ def main(argv):
     ap.add_argument("--days_per_year", type=int, choices=[1, 2, 4], default=4,
                     help="dias representativos por año (setup.py): 4 = 15, 105, 196, 288; 2 = 15 y 196 (sin y con cobro de punta)")
     ap.add_argument("--consumption_model", choices=["wp1", "wp2"], default="wp1")
-    ap.add_argument("--pause_scheme", choices=["det", "dch"], default="det")
+    ap.add_argument("--pause_scheme", choices=["det", "dch", "det_v2"], default="det")
+    ap.add_argument("--autonomous_mode", action="store_true",
+                    help="escenario DET autonomo (setup.py --autonomous_mode): en la colacion el LHD "
+                         "ademas puede operar. Tiene que coincidir con la corrida que se reconstruye")
+    ap.add_argument("--mantencion_det_real", action="store_true",
+                    help="pausas DET reales: las mantenciones DET son detencion (sin operar ni "
+                         "hacer swap; free_maintenance=False). Por defecto, como en la mina modelo, "
+                         "el LHD puede operar y hacer swap en ellas. Con --pause_scheme dch no aplica")
     a, args = ap.parse_known_args(argv)
     if not args or len(args) % 2:
         print(__doc__)
@@ -53,8 +60,8 @@ def main(argv):
                        days_per_year=a.days_per_year)
         _s, ms, ts = build_mine(ns)
         om = OptModel(ms, ts, os.path.join(tempfile.gettempdir(), "escribir_parameters"),
-                      mccormick_degradation=True, free_charging=True, free_maintenance=True,
-                      pause_scheme=a.pause_scheme)
+                      mccormick_degradation=True, free_charging=True, free_maintenance=not a.mantencion_det_real,
+                      autonomous_mode=a.autonomous_mode, pause_scheme=a.pause_scheme)
         Printer(om, carpeta, ts, ms).write_parameters_json()
         print(f"escrito {destino} ({os.path.getsize(destino) / 1e6:.1f} MB) desde {data}",
               flush=True)

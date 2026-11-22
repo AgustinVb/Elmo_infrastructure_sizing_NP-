@@ -92,7 +92,7 @@ def main():
     ap.add_argument("--n_years", type=int, default=11)
     ap.add_argument("--days_per_year", type=int, choices=[1, 2, 4], default=2)
     ap.add_argument("--consumption_model", choices=["wp1", "wp2"], default="wp2")
-    ap.add_argument("--pause_scheme", choices=["det", "dch"], default="dch")
+    ap.add_argument("--pause_scheme", choices=["det", "dch", "det_v2"], default="dch")
     ap.add_argument("--t", type=float, default=1800.0, help="tope por MILP del dia (s)")
     ap.add_argument("--gap", type=float, default=0.01)
     ap.add_argument("--jobs", type=int, default=11, help="dias resueltos a la vez")

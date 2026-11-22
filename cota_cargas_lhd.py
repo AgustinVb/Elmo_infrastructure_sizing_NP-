@@ -96,16 +96,32 @@ def _capacidad(m, s, fila, bmin, cap):
         m.chgCoeff(f, s[i], (1 - bmin[i]) * cap)
 
 
-def evaluador_dia(om, y, d, lhds=None):
-    """Funcion cap -> cota por LHD del dia (None si el MIP no cierra). Arma el
-    MIP una vez y solo cambia U: sirve para evaluar muchas capacidades. lhds: ver
-    _mip_dia."""
+# Tope por MIP de evaluador_dia. Sin tope, con MIPGap 0, un MIP puede no cerrar nunca: el
+# 2026-11-18 el L-shaped de DET swap 0,5C quedo 11 h en el corte de cargas (en 1C los 790
+# MIP tomaron 195 s en total). Al tope se usa ceil(ObjBound): el objetivo es entero y la
+# cota dual no pasa del optimo, asi que sigue acotando las cargas por abajo (corte valido,
+# a lo sumo mas debil). TOPES anota (año, dia, cap, cota, incumbente) de cada MIP al tope.
+TOPE_MIP_S = 30.0
+TOPES = []
+
+
+def evaluador_dia(om, y, d, lhds=None, timelimit=TOPE_MIP_S):
+    """Funcion cap -> cota por LHD del dia (None si el MIP no cierra ni deja
+    cota). Arma el MIP una vez y solo cambia U: sirve para evaluar muchas
+    capacidades. lhds: ver _mip_dia. Con el MIP al tope de tiempo devuelve
+    ceil(ObjBound), que tambien es cota inferior."""
     m, _v, s, fila, dd = _mip_dia(om, y, d, lhds)
+    m.Params.TimeLimit = timelimit
 
     def n(cap):
         _capacidad(m, s, fila, dd["bmin"], cap)
         m.optimize()
-        return round(m.ObjVal) if m.Status == GRB.OPTIMAL else None
+        if m.Status == GRB.OPTIMAL:
+            return round(m.ObjVal)
+        if m.Status == GRB.TIME_LIMIT and math.isfinite(m.ObjBound):
+            TOPES.append((y, d, cap, m.ObjBound, m.ObjVal if m.SolCount else None))
+            return max(0, math.ceil(m.ObjBound - 1e-6))
+        return None
     return n
 
 

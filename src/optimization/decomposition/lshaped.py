@@ -143,7 +143,7 @@ class LShaped:
         sin binarias ni copias nuevas: los duales llevan al maestro que menos
         capacidad exige mas cargas, como el certificado con cada candidata."""
         from pyomo.environ import value
-        from cota_cargas_lhd import evaluador_dia
+        from cota_cargas_lhd import evaluador_dia, TOPES, TOPE_MIP_S
         from src.optimization.functions import intervalos_corte_cargas
         P, M, bd, om = self.P, self.M, self.bd, self.om
         t0 = time.time()
@@ -200,11 +200,15 @@ class LShaped:
             s.m.update()
             self.n_corte[P.claves[b]] = casco
         self._log(f"corte de cargas en los dias, funcion de b_bar ({n_mip} MIP de la cota, "
+                  f"{len(TOPES)} al tope de {TOPE_MIP_S:.0f}s, "
                   f"{n_filas} filas, {time.time() - t0:.0f}s); rango de b_bar por año "
                   + ", ".join(f"{y}:[{self.cap_lo[y]:.1f},{c:.1f}]" for y, c in sorted(self.cap.items())))
         self._log("   n_corte en el rango (dia 15): " + ", ".join(
             f"{eval(k)[0]}:{c[0][1]}->{c[-1][1]} ({len(c) - 1} aristas)"
             for k, c in self.n_corte.items() if eval(k)[1] == 15))
+        if TOPES:
+            self._log("   MIP al tope (año, dia, cap, cota usada, incumbente): " + ", ".join(
+                f"({y},{d},{c:.1f},{math.ceil(cb - 1e-6)},{inc})" for y, d, c, cb, inc in TOPES))
 
     def agregar_corte_produccion(self, archivo, vec=None, tol=1e-6):
         """Corte de produccion por estacion (cortes_capacidad.py --produccion): la meta del
@@ -479,10 +483,13 @@ class LShaped:
         dias 105 y 196). Los dias que fallan se re-resuelven con P_pot libre
         hacia arriba, pagando su costo, y el doble de tiempo; P_pot[y] sube al
         maximo que pidan sus dias (el pulido la vuelve a optimizar). Devuelve
-        (vec o None, resultados)."""
+        (vec o None, resultados). Si devuelve None, self._años_fallidos son los
+        años de los dias que no tuvieron operacion ni con P_pot libre (los usa
+        ub_inicial_dp para subir naves)."""
         from src.optimization.functions import carga_parcial
         P, bd = self.P, self.bd
         cbb = self._cols("b_bar")
+        self._años_fallidos = None
         xx = x.copy()
         rho = self.RHO_V5
         if carga_parcial():
@@ -501,6 +508,7 @@ class LShaped:
                 if siguen:
                     self._log("   tampoco con P_pot libre: " + ", ".join(
                         f"{P.claves[b]} status {res[b]['status']} {res[b]['t']:.0f}s" for b in siguen[:8]))
+                    self._años_fallidos = sorted({int(eval(P.claves[b])[0]) for b in siguen})
                     return None, res
                 subida = {}
                 for b in malos:
@@ -709,6 +717,44 @@ class LShaped:
                   f"-> {'sin solucion' if costo is None else f'{costo:,.2f}'}")
         return costo, vec
 
+    # Subidas de naves de ub_inicial_dp (con 4 naves maximas, 3 alcanzan para ir
+    # de 1 a 4 en el peor año).
+    MAX_SUBIDAS_NAVES = 4
+
+    @staticmethod
+    def _subir_naves(plan, años_malos, max_naves):
+        """Naves y cargadores (cotas inferiores para reparar_plan) con una nave
+        mas que el plan en cada año de años_malos y en todos los siguientes
+        (N_bays[y] = N_bays[y-1] + Delta, no baja), sin pasar de max_naves, y
+        cargadores >= naves (bays_le_chargers). None si no hay años fallidos o
+        ninguno puede subir."""
+        if not años_malos:
+            return None
+        años = sorted(plan)
+        base = {y: int(plan[y][1]) for y in años}
+        naves = dict(base)
+        carg = {y: int(plan[y][2]) for y in años}
+        sube = False
+        for ym in años_malos:
+            if ym not in base or base[ym] >= max_naves:
+                continue
+            nueva = base[ym] + 1      # una mas que el PLAN (no que la ya subida)
+            for y in años:
+                if y >= ym and naves[y] < nueva:
+                    naves[y] = nueva
+                    sube = True
+        if not sube:
+            return None
+        from src.optimization.functions import naves_sin_cargador
+        pool = {y: int(plan[y][0]) for y in años}
+        for y in años:
+            # Con naves sin cargador (Teniente) la nave nueva puede ser solo de swap.
+            carg[y] = max(carg[y], 1 if naves_sin_cargador() else naves[y])
+            # chargers_le_batteries (N_chargers <= N_batteries): sin esto el maestro no
+            # admite el plan (1C, 2026-11-19: 2 cargadores con 1 bateria en el año 7).
+            pool[y] = max(pool[y], carg[y])
+        return naves, carg, pool
+
     def ub_inicial_dp(self, ms, ts, margen=0.5):
         """§5.1 del documento: la inversion del maestro de la Fase 1 reparada
         con la DP de degradacion (energia de sus presupuestos), evaluada; y una
@@ -730,7 +776,9 @@ class LShaped:
                   f"{[y for y, v in R.items() if v] or 'ningun año'}; energia por año (kWh) "
                   + ", ".join(f"{y}:{E[y]:,.0f}" for y in sorted(E)))
         vistos = []
-        for pasada in range(1, self.pasadas_dp + 1):
+        pasada = subidas = 0
+        while pasada < self.pasadas_dp:
+            pasada += 1
             res = reparar_plan(P, E, pool, naves, carg, margen=margen, permitir_reemplazo=con_R)
             if res is None:
                 self._log(f"UB inicial, pasada {pasada}: la DP no encontro plan")
@@ -740,9 +788,31 @@ class LShaped:
                 self._log(f"UB inicial: la DP con la energia de los dias repite un plan ya evaluado")
                 return
             vistos.append(plan)
-            _costo, vec = self._evaluar_plan(plan, f"UB inicial, pasada {pasada} (DP, D final {D_fin:.1f})")
-            if vec is None:
+            etiqueta = f"UB inicial, pasada {pasada}" + (f".{subidas}" if subidas else "")
+            # _evaluar_plan devuelve None (no una tupla) si el maestro no admite el plan:
+            # no hay dias evaluados (ni años fallidos frescos) con que seguir.
+            ev = self._evaluar_plan(plan, f"{etiqueta} (DP, D final {D_fin:.1f})")
+            if ev is None:
                 return
+            _costo, vec = ev
+            if vec is None:
+                # Naves compartidas (Teniente): la DP solo repara baterias y deja las
+                # naves del maestro, cuya operacion relajada no ve que una nave que
+                # carga no atiende swaps; los dias de los años con pocas naves quedan
+                # sin operacion. Se sube una nave en esos años (y los siguientes: el
+                # stock no baja), con cargadores >= naves, y se vuelve a evaluar.
+                subida = self._subir_naves(plan, getattr(self, "_años_fallidos", None),
+                                           P["max_naves"])
+                if subida is None or subidas >= self.MAX_SUBIDAS_NAVES:
+                    return
+                naves, carg, pool = subida
+                subidas += 1
+                pasada -= 1
+                self._log(f"UB inicial: dias sin operacion en los años {self._años_fallidos}; "
+                          f"se sube una nave (subida {subidas}): naves "
+                          + ",".join(str(naves[y]) for y in años)
+                          + " | cargadores " + ",".join(str(carg[y]) for y in años))
+                continue
             # Siguiente pasada con la energia REAL de los dias MILP (aunque el
             # pulido no haya cerrado: si la flota no alcanza, la DP la ajusta).
             E = self._energia_por_año(vec=vec)

@@ -429,7 +429,7 @@ def main():
              'con el swap prohibido. Ver OptSets.build_sets en functions.py.'
     )
     parser.add_argument(
-        '--pause_scheme', choices=['det', 'dch'], default='det',
+        '--pause_scheme', choices=['det', 'dch', 'det_v2'], default='det',
         help='[monolithic|decomposed|hybrid] esquema de detenciones (portado de '
              'carga_ob_multiaño). det (default): esquema DET (det_stop_all, ventanas '
              'DET). dch: esquema DCH legacy: mantenciones con los LHD detenidos '

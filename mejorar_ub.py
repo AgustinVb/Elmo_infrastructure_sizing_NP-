@@ -41,7 +41,7 @@ def main():
     ap.add_argument("--days_per_year", type=int, choices=[1, 2, 4], default=4,
                     help="dias representativos por año (setup.py): 4 = 15, 105, 196, 288; 2 = 15 y 196 (sin y con cobro de punta)")
     ap.add_argument("--consumption_model", choices=["wp1", "wp2"], default="wp1")
-    ap.add_argument("--pause_scheme", choices=["det", "dch"], default="det",
+    ap.add_argument("--pause_scheme", choices=["det", "dch", "det_v2"], default="det",
                     help="mismo esquema de detenciones que la corrida de Benders (DCH: dch)")
     ap.add_argument("--respaldo", default=None, help="incumbente_respaldo.pkl de Nested Benders")
     ap.add_argument("--solucion", default=None,
@@ -55,6 +55,13 @@ def main():
     ap.add_argument("--dias_guardados", default=None,
                     help="dias.npz de una corrida anterior: no se vuelven a resolver")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--autonomous_mode", action="store_true",
+                    help="escenario DET autonomo (setup.py --autonomous_mode): en la colacion el LHD "
+                         "ademas puede operar. Tiene que coincidir con la corrida que se reconstruye")
+    ap.add_argument("--mantencion_det_real", action="store_true",
+                    help="pausas DET reales: las mantenciones DET son detencion (sin operar ni "
+                         "hacer swap; free_maintenance=False). Por defecto, como en la mina modelo, "
+                         "el LHD puede operar y hacer swap en ellas. Con --pause_scheme dch no aplica")
     a = ap.parse_args()
     if (a.respaldo is None) == (a.solucion is None):
         ap.error("se necesita exactamente uno de --respaldo o --solucion")
@@ -68,8 +75,8 @@ def main():
     # Con --solucion, OptModel carga los JSON como warm start (las enteras sin
     # valor quedan en 0, igual que en benders_dias.py).
     om = OptModel(ms, ts, os.path.join(a.out, "_monolitico"), init_solution_folder=a.solucion,
-                  mccormick_degradation=True, free_charging=True, free_maintenance=True,
-                  pause_scheme=a.pause_scheme)
+                  mccormick_degradation=True, free_charging=True, free_maintenance=not a.mantencion_det_real,
+                  autonomous_mode=a.autonomous_mode, pause_scheme=a.pause_scheme)
     if a.respaldo:
         esperado = cargar_respaldo(om, ms, ts, a.respaldo)["best_cost"]
     else:

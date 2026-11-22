@@ -155,8 +155,15 @@ class DPDegradacion:
 
     def _cargadores(self, y, nb):
         """Cargadores en el año y con nb bahias: los de la trayectoria o, si
-        las bahias los superan, uno por bahia (bays_le_chargers)."""
-        return max(int(self.carg_lb.get(y, 0)), nb) if y in self.E else 0
+        las bahias los superan, uno por bahia (bays_le_chargers). Con
+        ELMO_NAVES_SIN_CARGADOR (Teniente) no hay esa regla: los de la
+        trayectoria, al menos 1."""
+        from src.optimization.functions import naves_sin_cargador
+        if y not in self.E:
+            return 0
+        if naves_sin_cargador():
+            return max(int(self.carg_lb.get(y, 0)), 1)
+        return max(int(self.carg_lb.get(y, 0)), nb)
 
     def _resolver(self):
         P = self.P

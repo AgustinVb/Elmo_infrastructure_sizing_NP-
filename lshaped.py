@@ -73,7 +73,7 @@ def main():
     ap.add_argument("--days_per_year", type=int, choices=[1, 2, 4], default=4,
                     help="dias representativos por año (setup.py): 4 = 15, 105, 196, 288; 2 = 15 y 196 (sin y con cobro de punta)")
     ap.add_argument("--consumption_model", choices=["wp1", "wp2"], default="wp1")
-    ap.add_argument("--pause_scheme", choices=["det", "dch"], default="det",
+    ap.add_argument("--pause_scheme", choices=["det", "dch", "det_v2"], default="det",
                     help="esquema de detenciones (DCH: dch, con el swap libre fuera de mantencion)")
     ap.add_argument("--solucion", default=None,
                     help="carpeta con los JSON de un incumbente (opcional: sin el, parte de cero)")
@@ -123,6 +123,13 @@ def main():
                     help="solo la Fase 1, sin evaluar UB: es la cota por relajacion operacional "
                          "(inversion entera, dias LP). Escribe <out>/tray_op.pkl con la inversion "
                          "entera final de la etapa 2, para setup.py --tray_op_archivo")
+    ap.add_argument("--autonomous_mode", action="store_true",
+                    help="escenario DET autonomo (setup.py --autonomous_mode): en la colacion el LHD "
+                         "ademas puede operar. Tiene que coincidir con la corrida que se reconstruye")
+    ap.add_argument("--mantencion_det_real", action="store_true",
+                    help="pausas DET reales: las mantenciones DET son detencion (sin operar ni "
+                         "hacer swap; free_maintenance=False). Por defecto, como en la mina modelo, "
+                         "el LHD puede operar y hacer swap en ellas. Con --pause_scheme dch no aplica")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     t0 = time.time()
@@ -132,8 +139,8 @@ def main():
                    wp2_consumption_json=None, n_years=a.n_years, days_per_year=a.days_per_year)
     _s, ms, ts = build_mine(ns)
     om = OptModel(ms, ts, os.path.join(a.out, "_monolitico"), init_solution_folder=a.solucion,
-                  mccormick_degradation=True, free_charging=True, free_maintenance=True,
-                  pause_scheme=a.pause_scheme)
+                  mccormick_degradation=True, free_charging=True, free_maintenance=not a.mantencion_det_real,
+                  autonomous_mode=a.autonomous_mode, pause_scheme=a.pause_scheme)
     info, por_var = gb.export(om.model, os.path.join(a.out, "_mps"), mode="year_day", split=False)
     capacidad = {k: int(n) for k, n in (p.split("=") for p in a.capacidad.split(",") if p)}
     bd = BendersDias(info, om.model, por_var, M=a.M, jobs=a.jobs, alpha=a.alpha,
@@ -155,6 +162,25 @@ def main():
         bd.maestro.m.update()
         print(f"[LS] cortes de capacidad de {a.cortes_capacidad}: {n_sube} cotas inferiores "
               "del maestro suben", flush=True)
+
+    # Corte valido de la subestacion: una bateria cargando consume p_charger kW y la
+    # subestacion se compra en modulos de P_SSEE_STEP kW; una estacion con LHD asignados
+    # tiene que cargar, asi que n_ssee_k >= ceil(p_charger / P_SSEE_STEP). Sin el, con
+    # cargadores de mas de un modulo (Teniente 2C: 964 kW > 500, 2026-11-19) la relajacion
+    # del maestro (Sv fraccionario) elige 1 modulo y ningun dia tiene operacion entera.
+    # En 0,5C y 1C (241 y 482 kW) da 1 y no cambia nada.
+    import math
+    from src.optimization.functions import P_SSEE_STEP
+    m_min = math.ceil(float(value(om.model.p_charger)) / P_SSEE_STEP - 1e-9)
+    con_lhd = {k for (k, _i) in om.model.ZSWAP_INDEX}
+    for j in P.maestro_vars:
+        nom = P.nombre[j]
+        if nom.startswith("n_ssee_k(") and nom[len("n_ssee_k("):-1] in con_lhd and m_min > P.lb[j]:
+            P.lb[j] = m_min
+            bd.maestro.x[bd.maestro.pos[int(j)]].LB = m_min
+            print(f"[LS] {nom} >= {m_min} (cargador de {float(value(om.model.p_charger)):g} kW, "
+                  f"modulos de {P_SSEE_STEP:g} kW)", flush=True)
+    bd.maestro.m.update()
 
     def escribir(vec):
         """Solucion en JSON (usable como --solucion)."""

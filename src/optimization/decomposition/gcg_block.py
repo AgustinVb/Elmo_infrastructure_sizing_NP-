@@ -77,8 +77,12 @@ SV_FILAS_CON_HOLGURA = ("CB_general", "gen_limit")
 # Clasificacion de restricciones
 # --------------------------------------------------------------------------
 
-def _positions(model, valores):
-    """{nombre_de_Var: posicion del indice cuyos valores caen en `valores`}."""
+def _positions(model, valores, min_distintos=2):
+    """{nombre_de_Var: posicion del indice cuyos valores caen en `valores`}.
+
+    La posicion tiene que tomar al menos min_distintos valores distintos (2 por
+    defecto, para no confundir un indice constante con el buscado). Con un solo
+    valor posible (una sola estacion, Teniente) se llama con min_distintos=1."""
     pos = {}
     for v in model.component_objects(pyo.Var, active=True):
         porpos = {}
@@ -87,7 +91,7 @@ def _positions(model, valores):
             idx = idx if isinstance(idx, tuple) else (idx,)
             for p, x in enumerate(idx):
                 porpos.setdefault(p, set()).add(x)
-        cand = [p for p, s in porpos.items() if len(s) > 1 and s <= valores]
+        cand = [p for p, s in porpos.items() if len(s) >= min_distintos and s <= valores]
         pos[v.name] = cand[0] if len(cand) == 1 else None
     return pos
 

@@ -227,7 +227,10 @@ class Particion:
         """Bloques (año, dia) -> (año, dia, estacion) y (año, dia, "red"); ver la clase."""
         estaciones = sorted(model.stations_set)
         est_de_lhd = {i: k for (k, i) in model.ZSWAP_INDEX}
-        pos_k = gb._positions(model, set(estaciones))
+        # Con UNA estacion (Teniente) su indice es constante: sin min_distintos=1 las
+        # variables de la estacion (inventario, Sv, W) caerian en el bloque red y las
+        # de sus LHD en el de la estacion, y las filas que las juntan abortan.
+        pos_k = gb._positions(model, set(estaciones), min_distintos=1 if len(estaciones) == 1 else 2)
         pos_i = gb._positions(model, set(model.lhd_set))
         viejas = self.claves
         sub = np.full(self.nv, -1)

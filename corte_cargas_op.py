@@ -58,7 +58,7 @@ def main():
     ap.add_argument("--data_folder", default="data/Tesis_final/Mina_modelo/RED_GEN")
     ap.add_argument("--n_years", type=int, default=10)
     ap.add_argument("--consumption_model", choices=["wp1", "wp2"], default="wp1")
-    ap.add_argument("--pause_scheme", choices=["det", "dch"], default="det",
+    ap.add_argument("--pause_scheme", choices=["det", "dch", "det_v2"], default="det",
                     help="mismo esquema de detenciones que la corrida de Benders (DCH: dch)")
     ap.add_argument("--days_per_year", type=int, choices=[1, 2, 4], default=4,
                     help="los mismos dias representativos que la corrida de Benders: cap_sinR "

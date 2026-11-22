@@ -30,6 +30,7 @@ import json
 import math
 import os
 import sys
+import threading
 import time
 from argparse import Namespace
 
@@ -150,7 +151,7 @@ def main():
     ap.add_argument("--n_years", type=int, default=11)
     ap.add_argument("--days_per_year", type=int, default=2)
     ap.add_argument("--consumption_model", default="wp2")
-    ap.add_argument("--pause_scheme", default="dch")
+    ap.add_argument("--pause_scheme", default="dch", choices=["det", "dch", "det_v2"])
     ap.add_argument("--familias", default=",".join(FAMILIAS))
     ap.add_argument("--solo", default="",
                     help="pruebas puntuales 'familia:estacion:año:n,...' (n = valor a probar)")
@@ -163,9 +164,16 @@ def main():
     ap.add_argument("--t", type=float, default=1200.0, help="tiempo por MILP de factibilidad (s)")
     ap.add_argument("--foco", type=int, default=0, help="MIPFocus de los MILP de produccion (3 = cota)")
     ap.add_argument("--p_ssee_max", type=float, default=1500.0)
+    ap.add_argument("--anio_pico", type=int, default=7,
+                    help="los macrobloques se prueban por cercania a este año (el de mas produccion)")
     ap.add_argument("--jobs", type=int, default=20)
     ap.add_argument("--cpu", type=int, default=60)
     ap.add_argument("--out", required=True, help="JSON de salida")
+    ap.add_argument("--mantencion_det_real", action="store_true",
+                    help="pausas DET reales (Teniente): mantencion sin operar ni hacer swap "
+                         "(free_maintenance=False), como lshaped.py --mantencion_det_real")
+    ap.add_argument("--autonomous_mode", action="store_true",
+                    help="escenario DET autonomo, como lshaped.py --autonomous_mode")
     a = ap.parse_args()
     t0 = time.time()
 
@@ -178,7 +186,8 @@ def main():
                    n_years=a.n_years, days_per_year=a.days_per_year)
     _s, ms, ts = build_mine(ns)
     om = OptModel(ms, ts, os.path.join(carpeta, "_monolitico"), mccormick_degradation=True,
-                  free_charging=True, free_maintenance=True, pause_scheme=a.pause_scheme)
+                  free_charging=True, free_maintenance=not a.mantencion_det_real,
+                  autonomous_mode=a.autonomous_mode, pause_scheme=a.pause_scheme)
     info, por_var = gb.export(om.model, os.path.join(carpeta, "_mps"), mode="year_day", split=False)
     bd = BendersDias(info, om.model, por_var, M=1e6, jobs=a.jobs, alpha=0.5, cotas_capacidad={},
                      out=carpeta, cpu=a.cpu, por_estacion=True, acotar=False)
@@ -290,6 +299,18 @@ def main():
         salida["pruebas"] = [{"bloque": P.claves[b], "familia": f, "n": n, "status": st}
                              for (b, f, n), st in zip(pruebas, res)]
     else:
+        lock = threading.Lock()
+        hechos = {}
+
+        def cortes_de(res):
+            cortes = {}
+            for b, r in res.items():
+                y, _d, k = est[b]
+                for f, (n, _ok) in r.items():
+                    nombre = f"{f}({k}_{y})"
+                    cortes[nombre] = max(cortes.get(nombre, 0), n)
+            return dict(sorted(cortes.items()))
+
         def tarea(b):
             """{familia: (n minimo probado, cerrado)}: n sube desde 0 mientras es infactible."""
             out = {}
@@ -304,16 +325,20 @@ def main():
                         continue
                     out[f] = (n, st == GRB.OPTIMAL)
                     break
+            # Parcial: cada corte sale de un MILP INFACTIBLE, asi que los de los bloques ya
+            # terminados valen aunque la corrida se corte antes (colas con tope de tiempo).
+            with lock:
+                hechos[b] = out
+                with open(a.out, "w", encoding="utf-8") as fh:
+                    json.dump(dict(salida, parcial=True, bloques_hechos=len(hechos),
+                                   cortes=cortes_de(hechos)), fh, indent=2)
             return out
-        res = dict(zip(est_b, bd._paralelo(tarea, est_b)))
-        cortes = {}
-        for b, r in res.items():
-            y, _d, k = est[b]
-            for f, (n, _ok) in r.items():
-                nombre = f"{f}({k}_{y})"
-                cortes[nombre] = max(cortes.get(nombre, 0), n)
+        # Primero los años de mas produccion: sus cortes son los que mas suben la cota.
+        orden = sorted(est_b, key=lambda b: (abs(est[b][0] - a.anio_pico), est[b][0], b))
+        res = dict(zip(orden, bd._paralelo(tarea, orden)))
+        cortes = cortes_de(res)
         salida["por_bloque"] = {P.claves[b]: r for b, r in res.items()}
-        salida["cortes"] = dict(sorted(cortes.items()))
+        salida["cortes"] = cortes
         for f in fams:
             for k in sorted(tope):
                 log(f"{f} {k}: " + " ".join(f"{y}:{cortes.get(f'{f}({k}_{y})', '-')}"

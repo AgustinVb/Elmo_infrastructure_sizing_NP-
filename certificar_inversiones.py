@@ -79,7 +79,7 @@ def main():
     ap.add_argument("--data_folder", default="data/Tesis_final/Mina_modelo/RED")
     ap.add_argument("--n_years", type=int, default=10)
     ap.add_argument("--consumption_model", choices=["wp1", "wp2"], default="wp1")
-    ap.add_argument("--pause_scheme", choices=["det", "dch"], default="det",
+    ap.add_argument("--pause_scheme", choices=["det", "dch", "det_v2"], default="det",
                     help="mismo esquema de detenciones que la corrida de Benders (DCH: dch)")
     ap.add_argument("--solucion", required=True, help="carpeta con los JSON del incumbente")
     ap.add_argument("--ub_esperado", type=float, required=True)
@@ -93,6 +93,13 @@ def main():
     ap.add_argument("--capacidad", default="station_1=1")
     ap.add_argument("--evaluar_incompleto", action="store_true",
                     help="evaluar las candidatas aunque el pool quede incompleto (no certifica)")
+    ap.add_argument("--autonomous_mode", action="store_true",
+                    help="escenario DET autonomo (setup.py --autonomous_mode): en la colacion el LHD "
+                         "ademas puede operar. Tiene que coincidir con la corrida que se reconstruye")
+    ap.add_argument("--mantencion_det_real", action="store_true",
+                    help="pausas DET reales: las mantenciones DET son detencion (sin operar ni "
+                         "hacer swap; free_maintenance=False). Por defecto, como en la mina modelo, "
+                         "el LHD puede operar y hacer swap en ellas. Con --pause_scheme dch no aplica")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     t0 = time.time()
@@ -102,8 +109,8 @@ def main():
                    wp2_consumption_json=None, n_years=a.n_years, days_per_year=4)
     _s, ms, ts = build_mine(ns)
     om = OptModel(ms, ts, os.path.join(a.out, "_monolitico"), init_solution_folder=a.solucion,
-                  mccormick_degradation=True, free_charging=True, free_maintenance=True,
-                  pause_scheme=a.pause_scheme)
+                  mccormick_degradation=True, free_charging=True, free_maintenance=not a.mantencion_det_real,
+                  autonomous_mode=a.autonomous_mode, pause_scheme=a.pause_scheme)
     info, por_var = gb.export(om.model, os.path.join(a.out, "_mps"), mode="year_day", split=False)
     capacidad = {k: int(n) for k, n in (p.split("=") for p in a.capacidad.split(",") if p)}
     bd = BendersDias(info, om.model, por_var, jobs=a.jobs, alpha=a.alpha,

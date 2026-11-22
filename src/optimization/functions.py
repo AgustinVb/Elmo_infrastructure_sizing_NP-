@@ -65,6 +65,70 @@ def pipeline_ciclico():
     return os.environ.get("ELMO_PIPELINE_CICLICO", "0") in ("1", "true", "True")
 
 
+# NAVES COMPARTIDAS (Teniente, decision de la usuaria 2026-11-18): una nave de la
+# estacion swap se ocupa para cargar una bateria O para hacer un swap, no para las
+# dos cosas a la vez. bays_limit_swap pasa de
+#     sum_i Z_swap[k,i,y,d,t] <= N_bays[k,y]
+# a
+#     sum_i Z_swap[k,i,y,d,t] <= N_bays[k,y] - (baterias cargando en t)
+# con las baterias cargando = sum_a Sv[k,y,d,t,a], las mismas de charger_limit_swap
+# (incluye la que empieza a cargar en t). Antes las naves solo acotaban los swaps
+# y los cargadores las cargas, por separado. Consecuencia: a lo sumo N_bays
+# baterias cargan a la vez, asi que mas de un cargador por nave no se puede usar
+# simultaneamente.
+#
+# Desactivado por defecto (mina modelo y DCH no cambian): ELMO_NAVES_COMPARTIDAS=1
+# lo activa. Por entorno, como el pipeline ciclico, para que lo respeten todos los
+# constructores (monolitico, bloques, procesos hijos y los scripts que
+# reconstruyen la solucion: escribir_parameters, mejorar_ub, certificar).
+def naves_compartidas():
+    return os.environ.get("ELMO_NAVES_COMPARTIDAS", "0") in ("1", "true", "True")
+
+
+# NAVES SIN CARGADOR (Teniente, decision de la usuaria 2026-11-20): con naves
+# compartidas una nave carga una bateria O atiende un swap, asi que una nave que
+# solo hace swaps no necesita cargador. Se quita bays_le_chargers (N_bays <=
+# N_chargers). Motivo: en swap 1C la segunda nave (dos swaps a la vez en los años
+# 7-12) obligaba a un segundo cargador que nunca carga (1 modulo de 500 kW deja
+# cargar una sola bateria de 482 kW a la vez): ~302 mil USD en VP; en 0,5C el tercer
+# cargador, ~149 mil. Siguen charger_limit_swap (cargando <= cargadores),
+# max_chargers_per_bay (cargadores <= 2 por nave) y chargers_le_batteries.
+# Apagado por defecto (mina modelo y DCH, donde una nave aloja sus posiciones de
+# carga): ELMO_NAVES_SIN_CARGADOR=1 lo activa. La DP de degradacion y la subida
+# de naves de lshaped (ub_inicial_dp) lo respetan.
+def naves_sin_cargador():
+    return os.environ.get("ELMO_NAVES_SIN_CARGADOR", "0") in ("1", "true", "True")
+
+
+# ESQUEMA DE DETENCIONES DET NUEVO (Teniente, --pause_scheme det_v2; tabla
+# "Nivel de produccion" que entrego la usuaria el 2026-11-18). Por dia: 3 bloques
+# de colacion + salida de turno de 64 min, 6 mantenciones (32 y 48 min,
+# alternadas), 3 despejes de calle (road_clearing) de 56 min y 840 min operativos.
+# "meal + shift_exit" va con los dos tipos (between_shifts y meal): en modo normal
+# son lo mismo (swap/carga o detenido) y en el autonomo el cambio de turno no
+# deja operar. Las horas son de reloj: con base_hour 8:30 caen 2 min despues de
+# la grilla de 8 min, y _get_time_intervals_for_pause_type marca los intervalos
+# por su punto medio, asi que cada ventana queda con sus duracion/8 intervalos
+# exactos. Identico en carga_ob_multiaño (functions.py).
+_PAUSAS_DET_V2 = (
+    # --- Turno que termina a las 00:32 ---
+    ("00:32", "01:36", "between_shifts"), ("00:32", "01:36", "meal"),
+    ("02:48", "03:20", "maintenance"),
+    ("04:32", "05:28", "road_clearing"),
+    ("06:32", "07:20", "maintenance"),
+    # --- Turno que termina a las 08:32 ---
+    ("08:32", "09:36", "between_shifts"), ("08:32", "09:36", "meal"),
+    ("10:48", "11:20", "maintenance"),
+    ("12:32", "13:28", "road_clearing"),
+    ("14:32", "15:20", "maintenance"),
+    # --- Turno que termina a las 16:32 ---
+    ("16:32", "17:36", "between_shifts"), ("16:32", "17:36", "meal"),
+    ("18:48", "19:20", "maintenance"),
+    ("20:32", "21:28", "road_clearing"),
+    ("22:32", "23:20", "maintenance"),
+)
+
+
 # VERSION 5 DE LOS RESULTADOS (2026-10-31, decision de la usuaria; salidas en
 # casos_finales_v5/). Dos cambios de la operacion de swap, apagados por defecto
 # (la version 4 no cambia). Motivo: el modelo cobra cada carga como el bloque
@@ -274,8 +338,11 @@ class OptRules(object):
         # deja el swap libre fuera de mantencion (sin
         # swap_only_meal_or_between_shifts) y --free_maintenance no aplica
         # (solo toca las ventanas DET).
-        if pause_scheme not in ('det', 'dch'):
-            raise ValueError(f"pause_scheme debe ser 'det' o 'dch', no {pause_scheme!r}")
+        # 'det_v2' = esquema DET nuevo de Teniente (2026-11-18): igual que 'det' en
+        # todo (las reglas solo distinguen 'dch'), salvo las ventanas de
+        # _get_pause_definitions_det. 'det' sigue siendo el de la mina modelo.
+        if pause_scheme not in ('det', 'dch', 'det_v2'):
+            raise ValueError(f"pause_scheme debe ser 'det', 'dch' o 'det_v2', no {pause_scheme!r}")
         self.pause_scheme = pause_scheme
         # Swap liberado (--free_charging): reemplaza la restriccion de ventana
         # de swap (swap_only_meal_or_between_shifts_det, que solo deja hacer
@@ -466,7 +533,12 @@ class OptSets(OptRules):
         carga_on_board. Reemplaza el esquema viejo (shift_change/"stops")
         que dejaba time_intervals_det_set practicamente vacio por un
         pause_type mal escrito ("stops" en vez de "maintenance").
+
+        Con pause_scheme 'det_v2' devuelve el esquema nuevo de Teniente
+        (_PAUSAS_DET_V2); 'det' sigue con el de abajo (mina modelo).
         """
+        if self.pause_scheme == 'det_v2':
+            return list(_PAUSAS_DET_V2)
 
         pauses = [
             # --- Shift 1: 00:00 - 08:00 ---
@@ -1726,12 +1798,18 @@ class ConstraintRules(OptRules):
     def max_n_bays(self, model, k, y):
         return model.N_bays[k, y] <= model.max_bays_k[k] * model.X[k, y]
 
-    # Swaps simultáneos no pueden superar las naves disponibles
+    # Swaps simultáneos no pueden superar las naves disponibles. Con
+    # ELMO_NAVES_COMPARTIDAS (naves_compartidas, Teniente) las baterias cargando
+    # en t tambien ocupan nave: swaps + cargando <= N_bays.
     def bays_limit_swap(self, model, k, y, d, t):
         valid_i = [i for (k2, i) in model.ZSWAP_INDEX if k2 == k]
         if not valid_i:
             return pyo.Constraint.Skip
-        return sum(model.Z_swap[k, i, y, d, t] for i in valid_i) <= model.N_bays[k, y]
+        swaps = sum(model.Z_swap[k, i, y, d, t] for i in valid_i)
+        if naves_compartidas():
+            cargando = sum(model.Sv[k, y, d, t, a] for a in self._sv_a_window(model, t))
+            return swaps + cargando <= model.N_bays[k, y]
+        return swaps <= model.N_bays[k, y]
 
     # Naves necesitan al menos un cargador cada una
     def bays_le_chargers(self, model, k, y):
@@ -2576,8 +2654,13 @@ class ConstraintRules(OptRules):
 
         # 2) Infraestructura de estaciones y capacidad el�ctrica
         model.max_n_bays = pyo.Constraint(model.stations_set, model.years, rule=self.max_n_bays)
+        if naves_compartidas():
+            print("[modelo] ELMO_NAVES_COMPARTIDAS: bays_limit_swap = swaps + baterias cargando <= N_bays", flush=True)
         model.bays_limit_swap = pyo.Constraint(model.stations_set, model.years, model.days, model.time_intervals_set, rule=self.bays_limit_swap)
-        model.bays_le_chargers = pyo.Constraint(model.stations_set, model.years, rule=self.bays_le_chargers)
+        if naves_sin_cargador():
+            print("[modelo] ELMO_NAVES_SIN_CARGADOR: sin bays_le_chargers (naves de solo swap)", flush=True)
+        else:
+            model.bays_le_chargers = pyo.Constraint(model.stations_set, model.years, rule=self.bays_le_chargers)
         model.max_chargers_per_bay_constr = pyo.Constraint(model.stations_set, model.years, rule=self.max_chargers_per_bay_constr)
         model.max_batteries_per_bay_constr = pyo.Constraint(model.stations_set, model.years, rule=self.max_batteries_per_bay_constr)
         model.chargers_le_batteries = pyo.Constraint(model.stations_set, model.years, rule=self.chargers_le_batteries)
