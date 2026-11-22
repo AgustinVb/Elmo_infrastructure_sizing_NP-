@@ -548,7 +548,7 @@ def figura_costos(r, out_png):
     ax.set_xticks(xs)
     ax.set_xticklabels(["BS modelo", "BS ajuste\nenergía", "BS ajustado\n(comparable)", "On-board"][:len(filas)])
     ax.set_ylim(0, ymax)
-    ax.set_ylabel("Costo total [kUSD, VP 11 años]")
+    ax.set_ylabel("Costo total [kUSD, VP 14 años]")
     sub = ("BS ajustado vs on-board: {:+.2%}".format(tot[2] / tot[3] - 1) if r["ob"]
            else "On-board " + OB_INFACTIBLE)
     ax.set_title("{}\n{}".format(r["titulo"], sub), fontsize=11)
@@ -816,7 +816,8 @@ def _configuracion(r, tec, anio):
     if tec not in r["infra"]:
         return None
     filas = [f for f in r["infra"][tec][0] if f["Año"] == anio]
-    txt = "{} cargadores".format(sum(int(round(f["Cargadores"])) for f in filas))
+    n = sum(int(round(f["Cargadores"])) for f in filas)
+    txt = "{} cargador{}".format(n, "" if n == 1 else "es")
     if tec == "Swap":
         txt += ", {} baterías en estación".format(sum(int(round(f["Baterías pool"])) for f in filas))
     return txt
@@ -945,7 +946,7 @@ def figura_total(res, out_png):
     ax.set_xticks(xs)
     ax.set_xticklabels([b[1] for b in barras])
     ax.set_ylim(0, ymax)
-    ax.set_ylabel("Costo total [kUSD, VP 11 años]")
+    ax.set_ylabel("Costo total [kUSD, VP 14 años]")
     ax.set_title("Teniente: costo total del horizonte, battery swapping vs on-board")
     ax.grid(axis="y", alpha=0.3)
     ax.set_axisbelow(True)
