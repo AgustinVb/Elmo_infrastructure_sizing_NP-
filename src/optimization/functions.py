@@ -36,6 +36,53 @@ OPERATIONAL_BINARY_VARS = (
 )
 
 
+# POTENCIA MINIMA DE CARGA (Teniente, decision de la usuaria 2026-11-19): con
+# ELMO_POT_MIN_CARGA = f (0 < f <= 1), cada intervalo en que un LHD carga toma al
+# menos f * p_charger: P >= f * p_charger * Z_charge (min_power). Motivo: la
+# degradacion es un parametro fijo del escenario (gamma de 2C en el caso 2C), pero
+# la potencia de carga es continua hasta p_charger; OB 2C de DET instalaba un solo
+# modulo de 500 kW y cargaba a 465 kW de media (~1,07C) pagando la degradacion de
+# 2C. Swap carga en bloques a p_charger. Con f = 0,9 el escenario 2C carga a >= 1,8C.
+# Por entorno (como ELMO_NAVES_COMPARTIDAS en battery_swapping_multiaño) para que
+# lo vean setup.py, la descomposicion y sus procesos, mejorar_ub, certificar y
+# escribir_parameters. Apagado por defecto (0).
+def pot_min_carga():
+    import os
+    try:
+        return float(os.environ.get("ELMO_POT_MIN_CARGA", "0") or 0)
+    except ValueError:
+        return 0.0
+
+
+# ESQUEMA DE DETENCIONES DET NUEVO (Teniente, --pause_scheme det_v2; tabla
+# "Nivel de produccion" que entrego la usuaria el 2026-11-18). Por dia: 3 bloques
+# de colacion + salida de turno de 64 min, 6 mantenciones (32 y 48 min,
+# alternadas), 3 despejes de calle (road_clearing) de 56 min y 840 min operativos.
+# "meal + shift_exit" va con los dos tipos (between_shifts y meal): en modo normal
+# son lo mismo (carga o detenido) y en el autonomo el cambio de turno no deja
+# operar. Las horas son de reloj: con base_hour 8:30 caen 2 min despues de la
+# grilla de 8 min, y _get_time_intervals_for_pause_type marca los intervalos por
+# su punto medio, asi que cada ventana queda con sus duracion/8 intervalos
+# exactos. Identico en battery_swapping_multiaño (functions.py).
+_PAUSAS_DET_V2 = (
+    # --- Turno que termina a las 00:32 ---
+    ("00:32", "01:36", "between_shifts"), ("00:32", "01:36", "meal"),
+    ("02:48", "03:20", "maintenance"),
+    ("04:32", "05:28", "road_clearing"),
+    ("06:32", "07:20", "maintenance"),
+    # --- Turno que termina a las 08:32 ---
+    ("08:32", "09:36", "between_shifts"), ("08:32", "09:36", "meal"),
+    ("10:48", "11:20", "maintenance"),
+    ("12:32", "13:28", "road_clearing"),
+    ("14:32", "15:20", "maintenance"),
+    # --- Turno que termina a las 16:32 ---
+    ("16:32", "17:36", "between_shifts"), ("16:32", "17:36", "meal"),
+    ("18:48", "19:20", "maintenance"),
+    ("20:32", "21:28", "road_clearing"),
+    ("22:32", "23:20", "maintenance"),
+)
+
+
 class OptRules(object):
 
     def __init__(self, mine_system, time_series, autonomous_mode=False,
@@ -52,10 +99,13 @@ class OptRules(object):
         # (maint_stop_all + maint_no_charge), colacion por grupos de LHD
         # (meal_g1/meal_g2_no_travel) y entre turnos del calendario de Shifts.
         # Con 'dch', --free_charging equivale a --charge_window libre (sin
-        # charge_only_meal_or_shift_change) y --free_maintenance no aplica (solo
-        # toca las ventanas DET).
-        if pause_scheme not in ('det', 'dch'):
-            raise ValueError(f"pause_scheme debe ser 'det' o 'dch', no {pause_scheme!r}")
+        # charge_only_meal_or_shift_change) y --free_maintenance deja CARGAR (no
+        # operar) en las mantenciones DCH (maint_stop_or_charge).
+        # 'det_v2' = esquema DET nuevo de Teniente (2026-11-18): igual que 'det' en
+        # todo (las reglas solo distinguen 'dch'), salvo las ventanas de
+        # _get_pause_definitions_det. 'det' sigue siendo el de la mina modelo.
+        if pause_scheme not in ('det', 'dch', 'det_v2'):
+            raise ValueError(f"pause_scheme debe ser 'det', 'dch' o 'det_v2', no {pause_scheme!r}")
         self.pause_scheme = pause_scheme
         # Descomposicion por DIA dentro de un año (decomposition/day_blocks.py,
         # portado de battery_swapping_multiaño): acota model.days a un
@@ -225,7 +275,12 @@ class OptSets(OptRules):
         """Detenciones DET (nuevo): pauses as (start_time, end_time, pause_type) in HH:MM.
 
         This contains the new, user-provided DET schedule.
+
+        Con pause_scheme 'det_v2' devuelve el esquema nuevo de Teniente
+        (_PAUSAS_DET_V2); 'det' sigue con el de abajo (mina modelo).
         """
+        if self.pause_scheme == 'det_v2':
+            return list(_PAUSAS_DET_V2)
         pauses = [
             # --- Shift 1: 00:00 - 08:00 ---
             ("00:30", "00:46", "between_shifts"),
@@ -1186,6 +1241,32 @@ class ConstraintRules(OptRules):
     def max_power(self, model, k, i, y, d, t):
         return model.P[k,i,y,d,t] <= model.Z_charge[k,i,y,d,t] * model.p_charger
 
+    def min_power(self, model, k, i, y, d, t):
+        """Potencia minima mientras carga (ELMO_POT_MIN_CARGA, ver pot_min_carga).
+
+        Con f < 1: P >= f * p_charger * Z_charge en todo intervalo de carga.
+        Con f >= 1 (potencia del cargador, decision de la usuaria 2026-11-20): todo
+        intervalo de una carga va a p_charger SALVO el ultimo, que completa la
+        bateria con potencia parcial: P[t] >= p_charger * (Z[t] + Z[t+1] - 1). Con
+        la potencia fija en todos los intervalos el dia no cierra: battery_boundary
+        (B_inicio = B_fin) pide que la suma de bloques de p*dt*eta (122 kWh a 2C)
+        iguale exacto el consumo de los viajes, y el año pico de 2C no encontro
+        ninguna solucion en 25 min. El ultimo intervalo parcial es la holgura
+        continua (y el tramo final de una carga real)."""
+        f = pot_min_carga()
+        if f < 1:
+            return model.P[k,i,y,d,t] >= f * model.p_charger * model.Z_charge[k,i,y,d,t]
+        intervalos = list(self.time_series.get_time_intervals())
+        pos = intervalos.index(t)
+        if pos + 1 >= len(intervalos):
+            return pyo.Constraint.Skip          # Z_charge[tf] = 0 (min_charge_duration)
+        # float de Python: un numpy.float64 en el indice rompe el traspaso a Gurobi
+        # ("slice indices must be integers or None", 2026-11-20).
+        t_sig = float(intervalos[pos + 1])
+        if (k, i, y, d, t_sig) not in model.Z_charge:
+            return pyo.Constraint.Skip
+        return model.P[k,i,y,d,t] >= model.p_charger * (model.Z_charge[k,i,y,d,t] + model.Z_charge[k,i,y,d,t_sig] - 1)
+
     def ssee_discreta(self, model, k):
         """La potencia de subestacion se compra en modulos de P_SSEE_STEP kW."""
         return model.P_max_k[k] == P_SSEE_STEP * model.n_ssee_k[k]
@@ -1298,8 +1379,17 @@ class ConstraintRules(OptRules):
             return pyo.Constraint.Skip
         return model.Z_charge[k,i,y,d,t] == 0
 
+    def maint_stop_or_charge(self, model, i, y, d, t):
+        """dch con --free_maintenance: en mantencion el LHD no opera, pero puede
+        cargar (detenido o cargando), en vez de maint_stop_all + maint_no_charge."""
+        if t not in model.time_intervals_maintenance_set:
+            return pyo.Constraint.Skip
+        return model.Z[i,y,d,t] + sum(model.Z_charge[k,i,y,d,t] for (k, i2) in model.ZCHARGE_INDEX if i2 == i) == 1
+
     def charge_only_meal_or_shift_change(self, model, k, i, y, d, t):
         if t in model.time_intervals_meal_set or t in model.time_intervals_between_shifts_set:
+            return pyo.Constraint.Skip
+        if self.free_maintenance and t in model.time_intervals_maintenance_set:
             return pyo.Constraint.Skip
         return model.Z_charge[k,i,y,d,t] == 0
 
@@ -1536,6 +1626,13 @@ class ConstraintRules(OptRules):
         #model.assign_state              = pyo.Constraint(model.elhd_set, model.years, model.days, model.time_intervals_set, rule=self.assign_state)
         #model.min_assign_duration       = pyo.Constraint(model.elhd_set, model.years, model.days, model.time_intervals_set, rule=self.min_assign_duration)
         model.max_power                 = pyo.Constraint(model.ZCHARGE_DAYS_TIME_INDEX, rule=self.max_power)
+        if pot_min_carga() > 0:
+            if pot_min_carga() >= 1:
+                print("[modelo] ELMO_POT_MIN_CARGA: P = p_charger en cada intervalo de carga salvo el ultimo "
+                      "de cada carga (P[t] >= p_charger * (Z[t] + Z[t+1] - 1))", flush=True)
+            else:
+                print(f"[modelo] ELMO_POT_MIN_CARGA: P >= {pot_min_carga():g} * p_charger * Z_charge", flush=True)
+            model.min_power             = pyo.Constraint(model.ZCHARGE_DAYS_TIME_INDEX, rule=self.min_power)
         model.ssee_discreta             = pyo.Constraint(model.stations_set, rule=self.ssee_discreta)
         model.max_installed_capacity    = pyo.Constraint(model.stations_set, model.years, model.days, model.time_intervals_set, rule=self.max_installed_capacity)
         model.power_balance             = pyo.Constraint(model.years, model.days, model.time_intervals_set, rule=self.power_balance)
@@ -1593,10 +1690,17 @@ class ConstraintRules(OptRules):
             # carga_on_board registra con pause_scheme == 'dch'. --free_charging
             # hace de --charge_window libre: maint_stop_all/maint_no_charge
             # siguen prohibiendo operar y cargar en mantencion.
+            # --free_maintenance con dch (distinto de DET, donde ademas deja
+            # operar): en mantencion el LHD sigue sin operar pero PUEDE CARGAR
+            # (maint_stop_or_charge), como el rack de swap, que sigue cargando
+            # en mantencion.
             model.meal_g1_no_travel_group1 = pyo.Constraint(model.lhd_set, model.years, model.days, model.time_intervals_set, rule=self.meal_g1_no_travel_group1)
             model.meal_g2_no_travel_group2 = pyo.Constraint(model.lhd_set, model.years, model.days, model.time_intervals_set, rule=self.meal_g2_no_travel_group2)
-            model.maintenance_stop_all     = pyo.Constraint(model.elhd_set, model.years, model.days, model.time_intervals_set, rule=self.maint_stop_all)
-            model.maint_no_charge          = pyo.Constraint(model.ZCHARGE_DAYS_TIME_INDEX, rule=self.maint_no_charge)
+            if self.free_maintenance:
+                model.maintenance_stop_all = pyo.Constraint(model.elhd_set, model.years, model.days, model.time_intervals_set, rule=self.maint_stop_or_charge)
+            else:
+                model.maintenance_stop_all = pyo.Constraint(model.elhd_set, model.years, model.days, model.time_intervals_set, rule=self.maint_stop_all)
+                model.maint_no_charge      = pyo.Constraint(model.ZCHARGE_DAYS_TIME_INDEX, rule=self.maint_no_charge)
             if not self.free_charging:
                 model.charge_only_meal_or_shift_change = pyo.Constraint(model.ZCHARGE_DAYS_TIME_INDEX, rule=self.charge_only_meal_or_shift_change)
             return

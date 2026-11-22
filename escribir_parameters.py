@@ -41,7 +41,10 @@ def main():
     ap.add_argument("--wp2_consumption_json", default=None)
     ap.add_argument("--free_charging", action="store_true")
     ap.add_argument("--free_maintenance", action="store_true")
-    ap.add_argument("--pause_scheme", choices=["det", "dch"], default="det")
+    ap.add_argument("--pause_scheme", choices=["det", "dch", "det_v2"], default="det")
+    ap.add_argument("--autonomous_mode", action="store_true",
+                    help="escenario DET autonomo (setup.py --autonomous_mode): en la colacion el LHD "
+                         "ademas puede operar. Tiene que coincidir con la corrida que se reconstruye")
     a = ap.parse_args()
 
     pendientes = [c for c in a.carpetas
@@ -59,7 +62,7 @@ def main():
     om = OptModel(ms, ts, os.path.join(tempfile.gettempdir(), "escribir_parameters"),
                   mccormick_degradation=True, free_charging=a.free_charging,
                   free_maintenance=a.free_maintenance,
-                  pause_scheme=a.pause_scheme)
+                  autonomous_mode=a.autonomous_mode, pause_scheme=a.pause_scheme)
     for carpeta in pendientes:
         Printer(om, carpeta, ts, ms).write_parameters_json()
         destino = os.path.join(carpeta, "parameters.json")

@@ -759,7 +759,7 @@ class NestedBendersSolver(object):
         model = pyo.ConcreteModel(name="MonoliticoLP")
         OptSets(self.mine_system, self.time_series,
                 autonomous_mode=self.autonomous_mode,
-                free_maintenance=self.free_maintenance, **common).build_sets(model)
+                free_maintenance=self.free_maintenance, pause_scheme=self.pause_scheme, **common).build_sets(model)
         OptParameters(self.mine_system, self.time_series, **common).build_parameters(model)
         BoundRules(self.mine_system, self.time_series, **common).build_all_variables(model)
         ConstraintRules(self.mine_system, self.time_series,

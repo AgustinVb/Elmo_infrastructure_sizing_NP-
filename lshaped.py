@@ -51,7 +51,7 @@ def main():
                     help="mismo regimen que la corrida que dio el incumbente")
     ap.add_argument("--free_maintenance", action="store_true",
                     help="mismo regimen que la corrida que dio el incumbente")
-    ap.add_argument("--pause_scheme", choices=["det", "dch"], default="det",
+    ap.add_argument("--pause_scheme", choices=["det", "dch", "det_v2"], default="det",
                     help="mismo regimen que la corrida que dio el incumbente")
     ap.add_argument("--solucion", default=None,
                     help="carpeta con los JSON de un incumbente (sin el ni --respaldo, parte de cero)")

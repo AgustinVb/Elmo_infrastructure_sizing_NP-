@@ -83,7 +83,7 @@ class OptModel(object):
         # el gap contra su propia cota --mucho peor-- y sigue trabajando horas
         # sobre un problema que ya esta cerrado.
         self.best_obj_stop = None
-        self.set_builder      = OptSets(mine_system, time_series, autonomous_mode=autonomous_mode, free_maintenance=free_maintenance)
+        self.set_builder      = OptSets(mine_system, time_series, autonomous_mode=autonomous_mode, free_maintenance=free_maintenance, pause_scheme=pause_scheme)
         self.param_rules      = OptParameters(mine_system, time_series)
         self.bound_rules      = BoundRules(mine_system, time_series, mccormick_degradation=mccormick_degradation)
         self.constraint_rules = ConstraintRules(mine_system, time_series, mccormick_degradation=mccormick_degradation, free_charging=free_charging, free_maintenance=free_maintenance, pause_scheme=pause_scheme)

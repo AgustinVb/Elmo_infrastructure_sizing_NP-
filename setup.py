@@ -215,13 +215,14 @@ def main():
              'prohibida. Ver OptSets.build_sets en functions.py.'
     )
     parser.add_argument(
-        '--pause_scheme', choices=['det', 'dch'], default='det',
+        '--pause_scheme', choices=['det', 'dch', 'det_v2'], default='det',
         help='[monolithic|decomposed|hybrid] esquema de detenciones. det (default): '
              'esquema DET (det_stop_all, ventanas DET). dch: esquema DCH del modelo '
              'anual de carga_on_board (--pause_scheme dch de run_descomposicion.py): '
              'mantenciones sin operar ni cargar, colacion por grupos de LHD y entre '
              'turnos de la hoja Shifts. Con dch, --free_charging equivale a '
-             '--charge_window libre y --free_maintenance no aplica.'
+             '--charge_window libre y --free_maintenance deja CARGAR (no operar) '
+             'en las mantenciones.'
     )
     parser.add_argument(
         '--mode', choices=['monolithic', 'decomposed', 'hybrid'], default='monolithic',

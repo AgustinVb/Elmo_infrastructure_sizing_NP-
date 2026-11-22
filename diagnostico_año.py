@@ -47,7 +47,7 @@ def main():
     ap.add_argument("--wp2_consumption_json", default=None)
     ap.add_argument("--free_charging", action="store_true")
     ap.add_argument("--free_maintenance", action="store_true")
-    ap.add_argument("--pause_scheme", choices=["det", "dch"], default="det")
+    ap.add_argument("--pause_scheme", choices=["det", "dch", "det_v2"], default="det")
     ap.add_argument("--solucion", required=True, help="carpeta con los JSON del incumbente")
     ap.add_argument("--año", type=int, default=7)
     ap.add_argument("--cargadores", default="1,1,1", help="N_chargers por estacion en --año")

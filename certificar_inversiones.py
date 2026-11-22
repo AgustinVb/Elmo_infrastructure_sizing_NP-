@@ -94,7 +94,7 @@ def main():
                     help="mismo regimen que la corrida que dio el incumbente")
     ap.add_argument("--free_maintenance", action="store_true",
                     help="mismo regimen que la corrida que dio el incumbente")
-    ap.add_argument("--pause_scheme", choices=["det", "dch"], default="det",
+    ap.add_argument("--pause_scheme", choices=["det", "dch", "det_v2"], default="det",
                     help="mismo regimen que la corrida que dio el incumbente")
     ap.add_argument("--solucion", default=None, help="carpeta con los JSON del incumbente")
     ap.add_argument("--respaldo", default=None, help="incumbente_respaldo.pkl (alternativa)")
@@ -115,6 +115,9 @@ def main():
                     help="[--evaluar_vivas] segundos por dia MILP")
     ap.add_argument("--ub_gap", type=float, default=1e-3,
                     help="[--evaluar_vivas] MIPGap de cada dia MILP")
+    ap.add_argument("--autonomous_mode", action="store_true",
+                    help="escenario DET autonomo (setup.py --autonomous_mode): en la colacion el LHD "
+                         "ademas puede operar. Tiene que coincidir con la corrida que se reconstruye")
     a = ap.parse_args()
     if (a.respaldo is None) == (a.solucion is None):
         ap.error("se necesita exactamente uno de --respaldo o --solucion")
@@ -129,7 +132,7 @@ def main():
     om = OptModel(ms, ts, os.path.join(a.out, "_monolitico"), init_solution_folder=a.solucion,
                   mccormick_degradation=True, free_charging=a.free_charging,
                   free_maintenance=a.free_maintenance,
-                  pause_scheme=a.pause_scheme)
+                  autonomous_mode=a.autonomous_mode, pause_scheme=a.pause_scheme)
     esperado = a.ub_esperado
     if a.respaldo:
         esperado = cargar_respaldo(om, ms, ts, a.respaldo)["best_cost"]

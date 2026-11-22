@@ -38,8 +38,9 @@ HORAS=${HORAS:-6}; HORAS_R2=${HORAS_R2:-8}
 if [ $RONDA = 2 ]; then TOPE_H=${TOPE_H:-30}; else TOPE_H=${TOPE_H:-36}; fi
 RESERVA_H=${RESERVA_H:-2.5}; MIN_H=${MIN_H:-1}
 GAP=${GAP:-0.01}; ITER=50; SIN_MEJORA=4
-FLAGS="--free_charging --pause_scheme dch"
-COMUN="--n_years $NY --consumption_model wp2"
+FLAGS=${FLAGS:-"--free_charging --pause_scheme dch"}
+DIAS=${DIAS:-4}; ETQ=${ETQ:-dch}
+COMUN="--n_years $NY --consumption_model wp2 --days_per_year $DIAS"
 
 CASOS=(
   "05C/P_red"
@@ -58,7 +59,7 @@ INICIO=$(cat $V/.inicio_r$RONDA); FIN=$((INICIO + ${TOPE_H%.*} * 3600))
 horas() { awk -v s=$1 'BEGIN{printf "%.1f", s/3600}'; }
 msg() {
   local ahora=$(date +%s)
-  echo "[dch v4 r$RONDA $1] $(date '+%F %T') (llevo $(horas $((ahora-INICIO))) h, quedan $(horas $((FIN-ahora))) h) $2" | tee -a $LOG
+  echo "[$ETQ v4 r$RONDA $1] $(date '+%F %T') (llevo $(horas $((ahora-INICIO))) h, quedan $(horas $((FIN-ahora))) h) $2" | tee -a $LOG
 }
 
 # Crea STOP cuando el UB lleva $SIN_MEJORA iteraciones cerradas sin mejorar.
@@ -128,7 +129,7 @@ benders() {  # benders <datos> <salida> <horas> "<--incumbente_inicial ...>"
     msg "$TAG" "Nested Benders intento $intento (max $H h, gap $GAP, corte tras $SIN_MEJORA iteraciones sin mejora) ${INC:-desde cero}"
     rm -f $B/STOP
     vigia $R/benders.log $B/STOP "$TAG" & local VP=$!
-    $PY -u setup.py --data_folder $D --solver gurobi --days_per_year 4 $FLAGS $COMUN \
+    $PY -u setup.py --data_folder $D --solver gurobi $FLAGS $COMUN \
         --block_build_jobs 1 --output_folder $B --mode decomposed --gap_tol $GAP --max_iter $ITER \
         --max_hours $H $OP --op_bound_gap 1e-4 --op_bound_timelimit 5400 \
         --no_monolithic_lp_bound --stabilization box --stab_center operational --box_delta_int 1 \
@@ -148,7 +149,7 @@ benders() {  # benders <datos> <salida> <horas> "<--incumbente_inicial ...>"
 
 resumen_final() {
   {
-    echo "== Resumen DCH v4 ($(date '+%F %T'))"
+    echo "== Resumen $ETQ v4 ($(date '+%F %T'))"
     local i=0
     for c in "${CASOS[@]}"; do
       i=$((i+1)); local caso=$c R=$V/$c r=r1

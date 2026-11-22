@@ -116,7 +116,7 @@ class YearBlockBuilder(object):
 
         self.set_builder = OptSets(
             mine_system, time_series, autonomous_mode=autonomous_mode, years_override=[year],
-            macroblock=macroblock, free_maintenance=free_maintenance, **dias,
+            macroblock=macroblock, free_maintenance=free_maintenance, pause_scheme=pause_scheme, **dias,
         )
         self.param_rules = OptParameters(
             mine_system, time_series, years_override=[year], macroblock=macroblock, **dias
