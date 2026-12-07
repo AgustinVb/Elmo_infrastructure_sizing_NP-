@@ -31,9 +31,11 @@ script aborta si algo no cuadra):
      en DCH no hay generacion ni BESS). Es el costo comparable de swap.
   Los dos scripts traen los 4 dias de la mina modelo: aca se fijan los 2 del DCH.
 
-ON-BOARD (disco de ../Elmo_ob, carga libre): 1C Nested Benders, 2C busqueda local
-(candidatas.py) con la LB del L-shaped; 0,5C infactible. El costo comparable de
-OB pasa por el mismo LP con su propia carga.
+ON-BOARD (disco de ../Elmo_ob, carga libre, casos_finales_traccion_Carga_libre): 1C y
+2C Nested Benders con los ciclos contados con la energia de traccion, como swap
+(carga_ob_multiaño 9bdbcf5f7; la v4 los contaba con la energia del cargador, 10,8 %
+mas); 0,5C inviable bajo las condiciones de carga. El costo comparable de OB pasa por el mismo LP con su propia
+carga.
 
     python cost_comparisons/resultados_finales_dch.py [--jobs 6] [--anio 7]
         [--sin_json_plotter] [--solo_json_plotter]
@@ -87,11 +89,23 @@ TERMINOS, carga_de_solucion, redimensionar = rgb.TERMINOS, rgb.carga_de_solucion
 OUT = HERE / "resultados_finales_dch"
 OB_REPO = REPO_ROOT.parent / "Elmo_ob"
 SW = "output/Resultados_finales_tesis/DCH/casos_finales_v4_swap_2d"
-OBD = "output/Resultados_finales_tesis/DCH/casos_finales_v4_Carga_libre"
+OBD = "output/Resultados_finales_tesis/DCH/casos_finales_traccion_Carga_libre"
 P_SSEE_STEP = 500.0     # kW por modulo de subestacion (functions.P_SSEE_STEP)
 ESTACIONES = ("station_1", "station_2", "station_3")
-OB_INFACTIBLE = ("infactible: 2 cargadores de 241 kW por estación no recargan 4 LHD en el año 7 "
-                 "con las pausas DCH")
+AÑO_INICIAL = 2035      # año 1 del plan DCH (figura_plan_dch.py)
+
+
+def año_calendario(a):
+    """Año del modelo (1..11) -> año calendario del plan DCH, para los ejes."""
+    return str(AÑO_INICIAL - 1 + int(a))
+
+
+# Casos sin solucion (OB 0,5C): sin operacion entera con las pausas DCH, que no dejan cargar
+# en las mantenciones
+INVIABLE = "inviable bajo las condiciones de carga"
+INVIABLE_FIG = "inviable bajo las\ncondiciones de carga"       # en los paneles de las figuras
+OB_INFACTIBLE = (INVIABLE + ": 2 cargadores de 241 kW por estación no recargan 4 LHD en el año 7 "
+                 "con las pausas DCH, sin cargar en mantención")
 
 # tasa: titulo, swap (corrida con solucion/, consumer.log y resumen.json; corridas
 # L-shaped para la LB) y on-board (solucion, consumer, LB y fuente) o None.
@@ -102,13 +116,13 @@ FINALES = {
     "1C": {"titulo": "DCH 1C, solo red",
            "swap": {"dir": SW + "/1C/RED/lshaped_v2", "lbs": ["lshaped", "lshaped_v2"]},
            "ob": {"sol": OBD + "/1C/P_red/benders", "consumer": OBD + "/1C/P_red/consumer.log",
-                  "ub": 8217027.4505, "lb": 8208718.9189,
+                  "ub": 7915048.0937, "lb": 7908252.6145,
                   "fuente": "Nested Benders (gap del Benders, sin certificado)"}},
     "2C": {"titulo": "DCH 2C, solo red",
            "swap": {"dir": SW + "/2C/RED/lshaped", "lbs": ["lshaped"]},
-           "ob": {"sol": OBD + "/2C/P_red/candidatas/solucion",
-                  "consumer": OBD + "/2C/P_red/candidatas/consumer.log",
-                  "ub": 10853114.70, "lb": 10267819.962182255, "fuente": "UB candidatas.py, LB L-shaped"}},
+           "ob": {"sol": OBD + "/2C/P_red/benders", "consumer": OBD + "/2C/P_red/consumer.log",
+                  "ub": 9671882.9651, "lb": 9646547.1795,
+                  "fuente": "Nested Benders (gap del Benders, sin certificado)"}},
 }
 
 ETIQUETAS = {
@@ -186,8 +200,9 @@ def inversion_ob(sol, params):
 def reemplazo_ob(sol, params):
     """Reemplazo de baterias de OB como lo cobra el modelo (functions.battery_replace_cost):
     n_elhd_bd[y] * R[y] * c_bat_replace * df(y), con los LHD ACTIVOS del año. El
-    consumer.py de Elmo_ob usa la flota completa (len(elhd_set)) y cobra de mas los
-    reemplazos de años con menos LHD activos (OB 2C: año 11, 2 LHD)."""
+    consumer.py de Elmo_ob anterior a 1c18b3520 usaba la flota completa (len(elhd_set))
+    y cobraba de mas los reemplazos de años con menos LHD activos; con los consumer.log
+    corregidos este control ya no cambia nada."""
     r = float(params["discount_rate"])
     n = {int(y): float(v) for y, v in params["n_elhd_bd"]["_1"].items()}
     rep = por_anio(leer_json(sol, "R.json"), "y")
@@ -457,14 +472,15 @@ NOTAS = [
                       "del modelo vuelve a elegir red y potencia de punta (en DCH no hay generación ni BESS). "
                       "Es el costo comparable de BS (POST AJUSTE)."),
     ("OB comparable", "Mismo LP con la carga de la solución OB (Control LP OB = modelo − LP)."),
-    ("On-board", "1C: Nested Benders (gap del Benders); 2C: búsqueda local candidatas.py, LB del L-shaped; "
+    ("On-board", "1C y 2C: Nested Benders (gap del Benders), con los ciclos de degradación contados con la "
+                 "energía de tracción, como swap (la v4 los contaba con la energía del cargador, 10,8 % más); "
                  "0,5C: " + OB_INFACTIBLE + "."),
     ("Gaps de swap 0,5C y 1C", "La LB no demuestra que el año 7 (12 LHD) necesita la segunda batería por "
                                "estación: con una batería no se encontró operación, pero la cota de producción "
                                "por estación queda en 54,50 contra una meta de 54,44."),
-    ("Reemplazo OB", "El consumer.py de Elmo_ob cobra cada reemplazo por la flota completa (12 LHD); el modelo "
-                     "por los LHD activos del año (n_elhd_bd). Se usa el del modelo: en OB 2C (reemplazo en el "
-                     "año 11, 2 LHD activos) el consumer cobra 1,28 M de más; en OB 1C no cambia."),
+    ("Reemplazo OB", "Se usa el reemplazo como lo cobra el modelo: por los LHD activos del año (n_elhd_bd). "
+                     "El consumer.py de Elmo_ob lo cobraba por la flota completa (12 LHD) hasta 1c18b3520; los "
+                     "consumer.log usados aquí ya vienen corregidos."),
     ("Controles", "El script aborta si: los términos no suman el COSTO TOTAL del consumer, el COSTO TOTAL no es "
                   "la UB, la inversión abierta no reproduce la del consumer, o el LP con la carga de la propia "
                   "solución paga más que el modelo."),
@@ -588,7 +604,7 @@ def figura_degradacion(r, out_png, b_max=482.0):
         ax.set_ylim(0, b_max * 1.1)
         ax.grid(axis="y", alpha=0.3)
         if tec not in r["deg"]:
-            ax.text(0.5, 0.5, "infactible", transform=ax.transAxes, ha="center", va="center", fontsize=12,
+            ax.text(0.5, 0.5, INVIABLE_FIG, transform=ax.transAxes, ha="center", va="center", fontsize=12,
                     color="#555")
             ax.set_xticks([])
             continue
@@ -600,11 +616,64 @@ def figura_degradacion(r, out_png, b_max=482.0):
         ax.axhline(b_max, color="#333", linestyle="--", linewidth=1)
         ax.axhline(0.8 * b_max, color="#333", linestyle=":", linewidth=1, label="Piso 80 %")
         ax.set_xticks(x)
-        ax.set_xticklabels([d[0] for d in deg])
+        ax.set_xticklabels([año_calendario(d[0]) for d in deg], rotation=45)
         ax.set_xlabel("Año")
     axes[0].set_ylabel("Capacidad por batería [kWh]")
     axes[0].legend(fontsize=8, loc="lower left")
     fig.suptitle("{}: degradación de baterías".format(r["titulo"]), fontsize=11)
+    fig.savefig(out_png, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+POT_TASA = {"05C": 241, "1C": 482, "2C": 964}      # kW del cargador de cada tasa (DCH)
+
+
+def _panel_degradacion(ax, deg, titulo, b_max):
+    """Panel de degradacion con el formato de la mina modelo (resultados_finales.py, misma
+    funcion): capacidad al inicio de cada año en barras (naranjo y rotulada si hay reemplazo),
+    capacidad al final en linea gris, capacidad nominal y piso del 80 %."""
+    x = np.arange(len(deg))
+    ax.bar(x, [d[1] for d in deg], 0.6, color=[COLOR_OB if d[3] else COLOR_SWAP for d in deg],
+           label="Capacidad al inicio")
+    for xi, d in zip(x, deg):
+        if d[3]:
+            ax.text(xi, d[1] / 2, "reemplazo", ha="center", va="center", rotation=90, fontsize=9,
+                    color="white", fontweight="bold")
+    ax.plot(x, [d[2] for d in deg], "o-", color="#7F7F7F", label="Capacidad al final")
+    ax.axhline(b_max, color="#333", linestyle="--", linewidth=1, label="Capacidad nominal")
+    ax.axhline(0.8 * b_max, color="#C00000", linestyle="--", linewidth=2.2, zorder=3,
+               label="Piso 80 %")
+    ax.set_xticks(x)
+    ax.set_xticklabels([año_calendario(d[0]) for d in deg], rotation=45)
+    ax.set_title(titulo)
+    ax.set_xlabel("Año")
+    ax.set_ylim(0, b_max * 1.1)
+    ax.grid(axis="y", alpha=0.3)
+
+
+def figura_degradacion_total(res, out_png, b_max=482.0):
+    """Degradacion por tasa de carga con el formato de degradacion_tasa_carga.png de la mina
+    modelo: una columna por tasa, battery swapping arriba y on-board abajo."""
+    fig, axes = plt.subplots(2, len(res), figsize=(6.2 * len(res), 7.6), sharey=True)
+    for fila, (tec, nombre) in zip(axes, (("Swap", "Battery swapping"), ("OB", "On-board"))):
+        for ax, r in zip(fila, res):
+            titulo = "{}, {} ({} kW)".format(nombre, r["clave"].replace("05C", "0,5C"), POT_TASA[r["clave"]])
+            deg = r["deg"].get(tec)
+            if deg:
+                _panel_degradacion(ax, deg, titulo, b_max)
+                continue
+            ax.set_title(titulo)
+            ax.text(0.5, 0.5, INVIABLE_FIG, transform=ax.transAxes, ha="center", va="center",
+                    fontsize=13, color="#555555")
+            ax.set_xticks([])
+            ax.grid(axis="y", alpha=0.3)
+        fila[0].set_ylabel("Capacidad por batería [kWh]")
+    h = dict(zip(*axes[0][0].get_legend_handles_labels()[::-1]))
+    orden = ["Capacidad al inicio", "Capacidad al final", "Capacidad nominal", "Piso 80 %"]
+    fig.legend([h[k] for k in orden], orden, loc="lower center", bbox_to_anchor=(0.5, -0.04),
+               ncol=len(orden), fontsize=9, frameon=True, edgecolor="gray")
+    fig.suptitle("DCH: degradación de baterías por tasa de carga, solo red", fontsize=12)
+    fig.tight_layout()
     fig.savefig(out_png, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
@@ -727,6 +796,122 @@ def figura_regimen(r, anio, dia, out_png):
     plt.close(fig)
 
 
+# Detenciones del esquema DCH (sets de parameters.json): (set, etiqueta, color, alfa), con la
+# paleta de json_plotter.DET_SHADE_COLORS (los graficos estandar de las corridas): entre
+# turnos azul 0,20, colacion rojo 0,15, mantencion gris 0,20; horas de punta achuradas en
+# #d62728 (alfa 0,35) con bordes discontinuos.
+VENTANAS_DCH = [("time_intervals_maintenance_set", "Mantención", "gray", 0.20),
+                ("time_intervals_meal_set", "Colación", "red", 0.15),
+                ("time_intervals_between_shifts_set", "Cambio de turno", "blue", 0.20)]
+
+
+def _bloques(ts):
+    out = []
+    for t in sorted(ts):
+        if out and t == out[-1][1] + 1:
+            out[-1][1] = t
+        else:
+            out.append([t, t])
+    return out
+
+
+def _configuracion(r, tec, anio):
+    """Equipo instalado el año `anio` (de infraestructura()): cargadores y, en swap, las
+    baterias de las estaciones. None si no hay."""
+    if tec not in r["infra"]:
+        return None
+    filas = [f for f in r["infra"][tec][0] if f["Año"] == anio]
+    txt = "{} cargadores".format(sum(int(round(f["Cargadores"])) for f in filas))
+    if tec == "Swap":
+        txt += ", {} baterías en estación".format(sum(int(round(f["Baterías pool"])) for f in filas))
+    return txt
+
+
+LADOS_DESPACHO = (("ob", "On-board", "OB"), ("ajustado", "Battery swapping", "Swap"))
+
+
+def figura_despacho_punta(rs, out_png, anio=7, dia=196, lados=LADOS_DESPACHO):
+    """On-board y battery swapping (ajustado) lado a lado, una fila por tasa de rs, en el
+    año de mayor produccion y un dia con cargo por potencia, con el formato de los graficos
+    de potencia de carga de json_plotter.py (Total Charge Power, esquema DET): potencia en
+    linea azul escalonada, detenciones con DET_SHADE_COLORS, horas de punta achuradas con
+    bordes discontinuos, leyenda arriba en tres columnas, sin grilla y horas cada 4 h. Hora
+    base, detenciones y punta salen de parameters.json. `lados` elige las columnas
+    (clave del despacho, etiqueta, tecnologia); el anexo de OB 0,5C con carga en mantencion
+    (figura_anexo_ob_05C.py) usa solo la de on-board."""
+    params = rs[0]["params"]
+    dt = rs[0]["dt"]
+    base = float(params["base_hour"])
+    punta = sorted(int(float(t)) for t in (params.get("time_intervals_peak_set") or []))
+    con_cargo = 91 <= dia <= 244 and bool(punta)
+    claves = [k for k, _, _ in lados]
+    T = len(next(r["despacho"][k] for r in rs for k in claves if k in r["despacho"])[(anio, dia)]["red"])
+    paso = int(round(4.0 / dt))                       # una marca cada 4 h
+    idx = list(range(0, T + 1, paso))
+    horas = [(base + i * dt) % 24.0 for i in idx]
+    tope = max(float(np.max(r["despacho"][k][(anio, dia)]["red"]))
+               for r in rs for k in claves if k in r["despacho"])
+    estilo = {"font.size": 13, "axes.titlesize": 13, "axes.labelsize": 14, "xtick.labelsize": 13,
+              "ytick.labelsize": 13, "legend.fontsize": 14}
+    # con una sola columna el titulo general va en dos lineas (no cabe en 8,5 pulgadas)
+    extra = 0.0 if len(lados) > 1 else 0.45
+    alto = 4.6 * len(rs) + 1.9 + extra
+    with plt.rc_context(estilo):
+        fig, axes = plt.subplots(len(rs), len(lados), figsize=(8.5 * len(lados), alto), sharey=True,
+                                 sharex=True, squeeze=False)
+        for fila, r in zip(axes, rs):
+            tasa = "{} ({} kW)".format(r["clave"].replace("05C", "0,5C"), POT_TASA[r["clave"]])
+            for ax, (k, lado, tec) in zip(fila, lados):
+                for clave_set, etiqueta, color, alfa in VENTANAS_DCH:
+                    for a, b in _bloques(int(float(t)) for t in (params.get(clave_set) or [])):
+                        ax.axvspan(a - 1, b, color=color, alpha=alfa, zorder=0, linewidth=0)
+                if con_cargo:
+                    a, b = punta[0], punta[-1]
+                    ax.axvspan(a - 1, b, color="#d62728", alpha=0.05, zorder=1, linewidth=0)
+                    ax.axvspan(a - 1, b, facecolor="none", edgecolor="#d62728", hatch="///", zorder=1,
+                               linewidth=0, alpha=0.35)
+                    ax.axvline(a - 1, color="#d62728", linestyle="--", linewidth=1.2, alpha=0.9, zorder=1)
+                    ax.axvline(b, color="#d62728", linestyle="--", linewidth=1.2, alpha=0.9, zorder=1)
+                conf = _configuracion(r, tec, anio)
+                ax.set_title("{}, {}".format(lado, tasa) + ("\naño {}: {}".format(anio, conf) if conf else ""))
+                if k in r["despacho"]:
+                    v = r["despacho"][k][(anio, dia)]
+                    xs = np.arange(T + 1)
+                    ys = np.append(v["red"], v["red"][-1])
+                    ax.step(xs, ys, where="post", color="blue", linewidth=2.0, zorder=3)
+                else:
+                    ax.text(0.5, 0.5, INVIABLE_FIG, transform=ax.transAxes, ha="center", va="center",
+                            fontsize=16, color="#444444", zorder=4,
+                            bbox=dict(boxstyle="round", facecolor="white", edgecolor="#999999", alpha=0.9))
+                ax.grid(False)
+            fila[0].set_ylabel("Potencia de carga [kW]")
+        for c, ax in enumerate(axes[-1]):
+            # La columna izquierda sin la marca final: chocaba con la inicial de la derecha.
+            n = len(idx) - 1 if (c == 0 and len(lados) > 1) else len(idx)
+            ax.set_xticks(idx[:n])
+            ax.set_xticklabels(["{:02d}:{:02d}".format(int(h), int(round((h % 1) * 60)) % 60) for h in horas[:n]])
+            ax.set_xlabel("Hora")
+        axes[0][0].set_xlim(0, T)
+        axes[0][0].set_ylim(0, tope * 1.08)
+        # Leyenda como la de json_plotter (3 columnas, se llena por columna).
+        h = [matplotlib.lines.Line2D([], [], color="blue", linewidth=2.0, label="Potencia de carga")]
+        if con_cargo:
+            h.append(matplotlib.patches.Patch(facecolor=matplotlib.colors.to_rgba("#d62728", 0.05),
+                                              edgecolor=matplotlib.colors.to_rgba("#d62728", 0.6), hatch="///",
+                                              label="Horas de punta (18:00–22:00)"))
+        orden = {"Cambio de turno": 0, "Colación": 1, "Mantención": 2}
+        for _, e, c, al in sorted(VENTANAS_DCH, key=lambda w: orden.get(w[1], 9)):
+            h.append(matplotlib.patches.Patch(color=c, alpha=al, label=e))
+        fig.legend(handles=h, loc="upper center", bbox_to_anchor=(0.5, 1 - (0.5 + extra) / alto), ncol=3,
+                   frameon=True, edgecolor="#cccccc")
+        fig.suptitle("DCH, solo red: potencia de carga, año {} (mayor producción),{}día {}{}".format(
+            anio, " " if len(lados) > 1 else "\n", dia, " (con cargo por potencia)" if con_cargo else ""),
+            fontsize=17, y=1 - 0.2 / alto)
+        fig.tight_layout(rect=[0, 0, 1, 1 - (0.75 + extra / 3) / alto])
+        fig.savefig(out_png, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+
+
 def figura_total(res, out_png):
     barras, grupos = [], []
     for g, r in enumerate(res):
@@ -738,17 +923,27 @@ def figura_total(res, out_png):
     ymax = tot.max() * 1.18
     fig, ax = plt.subplots(figsize=(11, 6))
     bottom = np.zeros(len(barras))
+    segmentos = []                                    # (x, base, valor, color, total de la barra)
     for claves, color, etiqueta in STACK_ORDER:
         vals = np.array([sum(b[2][k] for k in claves) if b[2] else 0.0 for b in barras]) / 1000.0
         if not np.any(vals > 0):
             continue
         ax.bar(xs, vals, 0.8, bottom=bottom, color=color, label=etiqueta, edgecolor="black", linewidth=0.5)
+        segmentos += [(xi, b0, v, color, t) for xi, b0, v, t in zip(xs, bottom, vals, tot) if v > 0]
         bottom += vals
+    # Cada item como % del total de su barra, dentro de su tramo; los que no caben (la
+    # potencia de punta, < 1 %) quedan sin numero (decisiones de la usuaria, 2026-11-12).
+    for xi, b0, v, color, t in segmentos:
+        if v >= 0.03 * ymax:
+            r, g_, b_ = matplotlib.colors.to_rgb(color)
+            tinta = "white" if 0.2126 * r + 0.7152 * g_ + 0.0722 * b_ < 0.5 else "#222222"
+            ax.text(xi, b0 + v / 2, "{:.1f} %".format(100 * v / t).replace(".", ","), ha="center",
+                    va="center", fontsize=8, color=tinta)
     for (xi, _, filas), t in zip(barras, tot):
         if filas:
             ax.text(xi, t + 0.01 * ymax, miles(t), ha="center", va="bottom", fontsize=9, fontweight="bold")
         else:
-            ax.text(xi, 0.02 * ymax, "infactible", ha="center", va="bottom", fontsize=9, rotation=90, color="#555")
+            ax.text(xi, 0.02 * ymax, INVIABLE_FIG, ha="center", va="bottom", fontsize=9, rotation=90, color="#555")
     for xg, r in grupos:
         ax.text(xg, -0.06, r["clave"].replace("05C", "0,5C"),
                 transform=ax.get_xaxis_transform(), ha="center", va="top", fontsize=9)
@@ -901,7 +1096,7 @@ def escribir_leeme_general(res, path):
             ob = "{:,.0f} | {:,.0f} | {:.2%} | {:+.2%}".format(o_c, r["ob"]["lb"], gap(o_m, r["ob"]["lb"]),
                                                              s_a / o_c - 1)
         else:
-            ob = "infactible | – | – | –"
+            ob = INVIABLE + " | – | – | –"
         filas.append("| {} | {:,.0f} | {:,.0f} | {:.2%} | {:,.0f} | {} |".format(
             r["clave"].replace("05C", "0,5C"), r["ub"], r["lb"], gap(r["ub"], r["lb"]), s_a, ob))
     path.write_text(LEEME_GENERAL.format(filas="\n".join(filas), infactible=OB_INFACTIBLE), encoding="utf-8")
@@ -934,13 +1129,15 @@ def main():
             figura_degradacion(r, carpeta / "comparacion" / "degradacion.png")
             for d in DIAS:
                 figura_regimen(r, a.anio, d, carpeta / "comparacion" / "regimen_Y{}_d{}.png".format(a.anio, d))
+            figura_despacho_punta([r], carpeta / "comparacion" / "despacho_punta_Y{}_d196.png".format(a.anio),
+                                  a.anio, 196)
             figuras_ajustado(r, carpeta / "battery_swapping_ajustado")
             c = r["costos"]
             s_a = c["Swap ajustado"]["total_cost"]
             o_c = c["OB comparable"]["total_cost"] if r["ob"] else None
             (carpeta / "LEEME.md").write_text(LEEME.format(
                 titulo=r["titulo"], s_m=c["Swap modelo"]["total_cost"], s_e=c["Swap ajuste energía"]["total_cost"],
-                s_a=s_a, o_c="{:,.2f}".format(o_c) if o_c else "infactible",
+                s_a=s_a, o_c="{:,.2f}".format(o_c) if o_c else INVIABLE,
                 dif="{:+.2%}".format(s_a / o_c - 1) if o_c else "–", lb=r["lb"], lb_fuente=r["lb_fuente"],
                 gap=gap(r["ub"], r["lb"]), anio=a.anio,
                 ob_txt=("LB {:,.2f} ({}), gap {:.2%}.".format(r["ob"]["lb"], r["ob"]["fuente"],
@@ -948,12 +1145,14 @@ def main():
                         if r["ob"] else OB_INFACTIBLE + "."),
                 swap_sol=r["swap_sol"], ob_sol=r["ob"]["sol"] if r["ob"] else "-"), encoding="utf-8")
             print("[{}] swap modelo {:,.0f} -> ajustado {:,.0f} | OB {} | controles {:+.2f} / {}".format(
-                tasa, r["ub"], s_a, "{:,.0f} ({:+.2%})".format(o_c, s_a / o_c - 1) if o_c else "infactible",
+                tasa, r["ub"], s_a, "{:,.0f} ({:+.2%})".format(o_c, s_a / o_c - 1) if o_c else INVIABLE,
                 r["control_swap"], "{:+.2f}".format(r["control_ob"]) if r["control_ob"] is not None else "-"),
                 flush=True)
         escribir_excel(res, OUT / "resumen_swap_vs_ob_dch.xlsx")
         if len(res) == len(FINALES):
             figura_total(res, OUT / "costo_total_dch.png")
+            figura_degradacion_total(res, OUT / "degradacion_dch.png")
+            figura_despacho_punta(res, OUT / "despacho_punta_Y{}_d196.png".format(a.anio), a.anio, 196)
             escribir_leeme_general(res, OUT / "LEEME.md")
 
     if not a.sin_json_plotter:

@@ -20,7 +20,8 @@ estas corridas los LHD extraen y cargan en ella.
 Agregacion: regimen = años con la meta de produccion maxima (4-7), dias
 representativos con su peso (iguales, 365/4), minimo de holgura entre LHD x dias x
 años de regimen. Swap: utilizacion de cargadores con Sv del modelo (no con el
-despacho ajustado) y baterias cargadas disponibles con S.
+despacho ajustado) y baterias cargadas disponibles con S. On-board: utilizacion de
+cargadores con el tiempo conectado (Z_charge), sin ponderar por la potencia.
 
 Uso: python scripts/indicador_holgura.py [casos...]   (por defecto los 8)
 Salida: cost_comparisons/resultados_finales/holgura_operativa/
@@ -155,6 +156,33 @@ def estacion_swap(clave, sol, p):
     return pd.DataFrame(filas)
 
 
+def estacion_ob(clave, sol, p):
+    """Por año y dia: utilizacion de los cargadores on-board [%] = tiempo CONECTADO
+    (Z_charge = 1, sin ponderar por la potencia: un LHD enchufado cuenta aunque cargue a
+    potencia parcial) / (cargadores x intervalos del dia). Es el analogo del Sv de swap,
+    que cuenta el bloque de carga completo. Decision de la usuaria (2026-11-16): el
+    conectado, no el equivalente energetico (energia / (cargadores x p_charger x 24 h))."""
+    T = int(p["t_fin"])
+    nch = leer(sol, "N_chargers.json")["k"]
+    zc = leer(sol, "Z_charge.json")["k"]
+    filas = []
+    for k in nch:
+        for y in p["years"]:
+            n = float(nch[k]["y"][str(y)])
+            for d in p["days"]:
+                ocup = [0] * (T + 1)
+                for blk in zc.get(k, {}).get("i", {}).values():
+                    for t, v in blk["y"].get(str(y), {}).get("d", {}).get(str(d), {}).get("t", {}).items():
+                        if float(v) >= 0.5:
+                            ocup[int(float(t))] += 1
+                if max(ocup) > n + 1e-9:
+                    raise SystemExit("{} OB {} año {} dia {}: {} LHD conectados a la vez con {} cargadores".format(
+                        clave, k, y, d, max(ocup), n))
+                filas.append({"caso": clave, "estacion": k, "anio": int(y), "dia": int(d), "cargadores": n,
+                              "pct_util_cargadores": 100 * sum(ocup) / (n * T) if n else 0.0})
+    return pd.DataFrame(filas)
+
+
 def resumir(df, est, anios, titulo, clave, lado):
     r = df[df["anio"].isin(anios)]
     w = lambda col: (r[col] * r["peso"]).sum() / r["peso"].sum()
@@ -171,9 +199,10 @@ def resumir(df, est, anios, titulo, clave, lado):
     fila["peor_caso"] = "{} año {} dia {}".format(peor["lhd"], peor["anio"], peor["dia"])
     if est is not None:
         e = est[est["anio"].isin(anios)]
-        fila.update(util_cargadores_pct=e["pct_util_cargadores"].mean(),
-                    baterias_cargadas_media=e["baterias_cargadas_media"].mean(),
-                    baterias_cargadas_min=e["baterias_cargadas_min"].min())
+        fila["util_cargadores_pct"] = e["pct_util_cargadores"].mean()
+        if "baterias_cargadas_media" in e:          # solo swap
+            fila.update(baterias_cargadas_media=e["baterias_cargadas_media"].mean(),
+                        baterias_cargadas_min=e["baterias_cargadas_min"].min())
     return fila
 
 
@@ -213,7 +242,10 @@ def tabla_tex(res, path):
         r"\caption{Holgura operativa de la flota LHD en régimen (años de producción máxima), promedio "
         r"ponderado por días representativos. Porcentajes del tiempo operativo disponible (24 h menos "
         r"detenciones operacionales), salvo la carga en detenciones operacionales, que es porcentaje del "
-        r"tiempo de detención. La holgura mínima es el peor LHD y día. La última columna (solo "
+        r"tiempo de detención. La holgura mínima es el peor LHD y día. La utilización de cargadores es "
+        r"el tiempo con el cargador ocupado sobre cargadores instalados por 24 h: en \textit{battery "
+        r"swapping}, el bloque de carga de cada batería; en \textit{on-board}, el tiempo con un LHD "
+        r"conectado. La última columna (solo "
         r"\textit{on-board}) es la holgura si la energía cargada fuera de las detenciones se cargara a "
         r"la potencia máxima.}",
         r"\label{tab:holgura-operativa}", r"\scriptsize", r"\setlength{\tabcolsep}{3pt}",
@@ -224,7 +256,7 @@ def tabla_tex(res, path):
 
 def main(claves):
     OUT.mkdir(parents=True, exist_ok=True)
-    detalle, estaciones, resumen, problemas = [], [], [], []
+    detalle, estaciones, estaciones_ob, resumen, problemas = [], [], [], [], []
     for clave in claves:
         titulo = CASOS[clave]["titulo"]
         sols = {"Swap": REPO / V4 / FINALES[clave][0] / FINALES[clave][1] / "solucion",
@@ -232,15 +264,15 @@ def main(claves):
         for lado, _ in LADOS:
             df, p = por_lhd_dia(clave, lado, sols[lado])
             problemas.append(verificar(df, clave, lado))
-            est = estacion_swap(clave, sols[lado], p) if lado == "Swap" else None
+            est = (estacion_swap if lado == "Swap" else estacion_ob)(clave, sols[lado], p)
             resumen.append(resumir(df, est, regimen(p), titulo, clave, lado))
             detalle.append(df)
-            if est is not None:
-                estaciones.append(est)
+            (estaciones if lado == "Swap" else estaciones_ob).append(est)
     res = pd.DataFrame(resumen)
     res.to_csv(OUT / "holgura_operativa.csv", index=False, encoding="utf-8-sig")
     pd.concat(detalle).to_csv(OUT / "holgura_por_lhd_dia.csv", index=False, encoding="utf-8-sig")
     pd.concat(estaciones).to_csv(OUT / "estacion_swap_por_dia.csv", index=False, encoding="utf-8-sig")
+    pd.concat(estaciones_ob).to_csv(OUT / "estacion_ob_por_dia.csv", index=False, encoding="utf-8-sig")
     pd.concat(problemas).to_csv(OUT / "verificacion_diferencias.csv", index=False, encoding="utf-8-sig")
     tabla_tex(res, OUT / "tabla_holgura_operativa.tex")
     with pd.option_context("display.width", 250, "display.max_columns", 30, "display.float_format", "{:.1f}".format):

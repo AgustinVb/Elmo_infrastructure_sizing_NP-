@@ -87,11 +87,11 @@ SW = "output/Resultados_finales_tesis/DET/casos_finales_v4_swap_nsc"
 OBD = "output/Resultados_finales_tesis/DET/casos_finales_v4_pmin100"
 P_SSEE_STEP = 500.0     # kW por modulo de subestacion (functions.P_SSEE_STEP)
 ESTACIONES = ("station_1",)
-AÑO_INICIAL = 1         # Teniente: los ejes van en años del plan (1..14)
+AÑO_INICIAL = 2033      # año 1 del plan Teniente (comienza a operar en 2033; año 14 = 2046)
 
 
 def año_calendario(a):
-    """Año del modelo (1..14) para los ejes (Teniente no tiene año calendario fijado)."""
+    """Año calendario del año `a` del modelo (1 = 2033), para los ejes de las figuras de degradación."""
     return str(AÑO_INICIAL - 1 + int(a))
 
 
@@ -133,6 +133,88 @@ ETIQUETAS = {
 }
 COLOR_SWAP, COLOR_OB = "#1F77B4", "#ED7D31"
 VARIANTES_SWAP = ("Swap modelo", "Swap ajuste energía", "Swap ajustado")
+# Energia comun (decision de la usuaria, 2026-11-23): las seis soluciones cumplen la misma meta
+# de produccion y difieren en energia solo por la eleccion de puntos de extraccion (el modelo
+# de swap cobra cada recarga como bloque fijo y no ve el kWh de traccion en la factura). Se
+# reporta en todas la energia de red de la asignacion de menor consumo (la menor de OB) y el
+# total se ajusta por la diferencia; el resto de los terminos no cambia.
+VARIANTES_COMUN = {"Swap energía común": "Swap ajustado", "OB energía común": "OB comparable"}
+
+
+def ciclos_anuales(r, tec):
+    """{año: ciclos por bateria} (N_ciclos de la solucion), gamma y vida util hasta el piso
+    (ciclos) de la tecnologia tec ('Swap' u 'OB')."""
+    if tec == "Swap":
+        sol, par = REPO_ROOT / r["swap_sol"], r["params"]
+    else:
+        sol = Path(r["ob"]["sol"])
+        par = json.loads((sol / "parameters.json").read_text(encoding="utf-8"))
+    nc = leer_json(sol, "N_ciclos.json")
+    ciclos = por_anio(nc, "y") or por_anio(nc, "_1")
+    gamma = float(par["gamma_coef"])
+    vida = (1 - float(par.get("min_capacity_fraction", 0.8))) * r["deg"][tec][0][1] / gamma
+    return ciclos, gamma, vida, par
+
+
+def baterias(r):
+    """Resumen de baterias por tecnologia (comentario de revision 2026-11-23: mostrar cuantas
+    baterias hay por tecnologia para explicar el reparto de la degradacion, agregado y no por
+    año). Swap: flota = LHD activos + baterias del pool (n_battery_fleet); OB: una bateria por
+    LHD activo (n_elhd_bd). Ciclos por bateria y año: N_ciclos de la solucion (la degradacion
+    del año es gamma * N_ciclos; ambos modelos cuentan los ciclos con la energia de traccion)."""
+    filas = []
+    for tec in ("Swap", "OB"):
+        if tec not in r["deg"]:
+            continue
+        ciclos, gamma, vida, par = ciclos_anuales(r, tec)
+        if tec == "Swap":
+            tot = r["infra"]["Swap"][1]
+            flota = {f["Año"]: f["Flota de baterías"] for f in tot}
+            pool = {f["Año"]: f["Baterías pool"] for f in tot}
+            lhd = {y: flota[y] - pool[y] for y in flota}
+        else:
+            lhd = {int(y): float(v) for y, v in par["n_elhd_bd"]["_1"].items()}
+            flota, pool = dict(lhd), {y: 0.0 for y in lhd}
+        años = sorted(flota)
+        deg = r["deg"][tec]
+        rep = [a for a, _, _, s in deg if s]
+        b_nom = deg[0][1]
+        cic_prom = sum(ciclos[y] for y in años) / len(años)
+        filas.append({
+            "Tecnología": "Battery swapping" if tec == "Swap" else "On-board",
+            "LHD activos (máx.)": max(lhd.values()),
+            "Baterías en estación (máx.)": max(pool.values()),
+            "Baterías en operación (máx.)": max(flota.values()),
+            "Baterías por LHD (promedio)": sum(flota.values()) / sum(lhd.values()),
+            "Ciclos por batería al año (promedio)": cic_prom,
+            "Ciclos por batería al año (máx.)": max(ciclos[y] for y in años),
+            "Vida útil hasta el 80 % [ciclos]": vida,
+            "Años de vida a ritmo promedio": vida / cic_prom,
+            "Ciclos de la flota en el horizonte": sum(ciclos[y] * flota[y] for y in años),
+            "Reemplazos (años)": ", ".join(año_calendario(a) for a in rep) or "ninguno",
+            "Baterías reemplazadas": sum(flota[a] for a in rep),
+            "Baterías compradas en el horizonte": max(lhd.values()) + max(pool.values()) + sum(flota[a] for a in rep),
+            "Capacidad al final [% nominal]": deg[-1][2] / b_nom,
+        })
+    return filas
+
+
+def energia_comun(res):
+    """Agrega a cada tasa las variantes de VARIANTES_COMUN con la energia de red comun (la menor
+    de OB entre las tasas) y devuelve ese valor; None si no hay OB."""
+    ob = [r["costos"]["OB comparable"]["grid_energy_cost"] for r in res if r["ob"]]
+    if not ob:
+        return None
+    e = min(ob)
+    for r in res:
+        r["energia_comun"] = e
+        for nueva, base in VARIANTES_COMUN.items():
+            if base in r["costos"]:
+                f = dict(r["costos"][base])
+                f["total_cost"] += e - f["grid_energy_cost"]
+                f["grid_energy_cost"] = e
+                r["costos"][nueva] = f
+    return e
 
 
 # ------------------------------------------------------------- lectura --
@@ -401,6 +483,11 @@ def hojas(res):
             "Swap vs OB (modelo)": s_m / o_m - 1 if r["ob"] else None,
             "Swap vs OB (ajuste energía)": s_e / o_c - 1 if r["ob"] else None,
             "Swap vs OB (ajustado)": s_a / o_c - 1 if r["ob"] else None,
+            "Energía común [USD]": r.get("energia_comun"),
+            "Swap energía común [USD]": c["Swap energía común"]["total_cost"] if "Swap energía común" in c else None,
+            "OB energía común [USD]": c["OB energía común"]["total_cost"] if "OB energía común" in c else None,
+            "Swap vs OB (energía común)": (c["Swap energía común"]["total_cost"] / c["OB energía común"]["total_cost"] - 1
+                                           if "OB energía común" in c else None),
             "Control LP swap [USD]": r["control_swap"], "Control LP OB [USD]": r["control_ob"],
             "Solución swap": r["swap_sol"], "LB swap (corrida)": r["lb_fuente"],
             "Solución OB": r["ob"]["sol"] if r["ob"] else "-",
@@ -451,9 +538,11 @@ def hojas(res):
                                      "Tabla": titulo, "Fila": f[0], "Columna": col,
                                      "Valor": numero(v), "Texto": v})
     cons = pd.DataFrame(cons)[["Tasa", "Tecnología", "Tabla", "Fila", "Columna", "Valor", "Texto"]]
+    bat = [{"Tasa": r["clave"], **f} for r in res for f in baterias(r)]
     return {"Resumen": pd.DataFrame(resumen), "Costos": pd.DataFrame(costos),
             "Infraestructura": pd.DataFrame(infra), "Infraestructura anual": pd.DataFrame(anual),
-            "Energía": pd.DataFrame(ener), "Degradación": pd.DataFrame(deg), "Consumer": cons}
+            "Energía": pd.DataFrame(ener), "Degradación": pd.DataFrame(deg), "Baterías": pd.DataFrame(bat),
+            "Consumer": cons}
 
 
 NOTAS = [
@@ -475,6 +564,11 @@ NOTAS = [
                       "del modelo vuelve a elegir red y potencia de punta (sin generación ni BESS). Es el costo "
                       "comparable de BS (POST AJUSTE)."),
     ("OB comparable", "Mismo LP con la carga de la solución OB (Control LP OB = modelo − LP)."),
+    ("Energía común", "Swap energía común y OB energía común: BS ajustado y OB comparable con la energía de red "
+                      "de todas las soluciones igual a la menor de OB (OB 1C, 1.117.810 USD) y el total ajustado "
+                      "por la diferencia. Las seis cumplen la misma meta de producción; swap consumía ~2,5 % más "
+                      "de tracción por elegir puntos de extracción más lejanos (su modelo cobra cada recarga como "
+                      "bloque fijo). Es lo que se reporta en costo_total_det.png y en la tabla del LEEME."),
     ("On-board", "Nested Benders con la potencia de carga fija en la del cargador salvo el último intervalo de "
                  "cada carga (ELMO_POT_MIN_CARGA=1.0); 1C y 2C con mejora de UB y certificado. Con potencia "
                  "libre OB 2C cargaba a ~1,07C y pagaba la degradación de 2C."),
@@ -490,6 +584,12 @@ NOTAS = [
     ("Infraestructura", "Evolución 'a → b (año y)'. OB: una nave por cargador; la flota de baterías de OB es "
                         "una por LHD. Swap: naves de solo swap permitidas. Subestación: módulos de 500 kW."),
     ("Descuento", "Valores presentes con year_position 1-indexada, df(y) = 1/(1+r)^y, r = 8 %."),
+    ("Baterías", "Resumen por tecnología (sin detalle anual). Swap: baterías en operación = LHD activos + "
+                 "baterías de la estación; OB: una por LHD activo. Ciclos por batería y año = N_ciclos de la "
+                 "solución (la pérdida del año es gamma × ciclos; ambos modelos cuentan los ciclos con la "
+                 "energía de tracción). Vida útil = 20 % de 482 kWh / gamma. Ciclos de la flota = suma de "
+                 "ciclos por batería × baterías en operación. Baterías compradas = LHD + estación (máximos) + "
+                 "reemplazadas."),
 ]
 
 
@@ -669,6 +769,71 @@ def figura_degradacion_total(res, out_png, b_max=482.0):
     fig.legend([h[k] for k in orden], orden, loc="lower center", bbox_to_anchor=(0.5, -0.04),
                ncol=len(orden), fontsize=9, frameon=True, edgecolor="gray")
     fig.suptitle("Teniente: degradación de baterías por tasa de carga, solo red", fontsize=12)
+    fig.tight_layout()
+    fig.savefig(out_png, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+COLOR_ACUM = "#AEC7E8"          # ciclos acumulados al inicio del año (tono claro del azul de swap)
+
+
+def _panel_ciclos(ax, ciclos, deg, vida, titulo):
+    """Ciclos por bateria: barra apilada con los acumulados desde el ultimo reemplazo al inicio
+    del año (claro) y los del año (azul; naranjo y rotulada si el año reemplaza), la vida util
+    hasta el 80 % en rojo y el promedio anual en el panel."""
+    años = [a for a, _, _, _ in deg]
+    rep = {a for a, _, _, s in deg if s}
+    x = np.arange(len(años))
+    base, acc = [], 0.0
+    for a in años:
+        if a in rep:
+            acc = 0.0
+        base.append(acc)
+        acc += ciclos.get(a, 0.0)
+    anual = [ciclos.get(a, 0.0) for a in años]
+    ax.bar(x, base, 0.6, color=COLOR_ACUM, label="Ciclos acumulados al inicio del año")
+    ax.bar(x, anual, 0.6, bottom=base, color=[COLOR_OB if a in rep else COLOR_SWAP for a in años],
+           label="Ciclos del año")
+    for xi, a, b, c in zip(x, años, base, anual):
+        if a in rep:
+            ax.text(xi, b + c + 0.02 * vida, "reemplazo", ha="center", va="bottom", rotation=90, fontsize=8,
+                    color="#444444")
+    ax.axhline(vida, color="#C00000", linestyle="--", linewidth=2.2, zorder=3,
+               label="Vida útil hasta el 80 %")
+    ax.text(0.02, 0.97, "Promedio: {:.0f} ciclos al año por batería\nVida útil: {:,.0f} ciclos".format(
+        sum(anual) / len(anual), vida).replace(",", "."), transform=ax.transAxes, ha="left", va="top",
+            fontsize=9, color="#222222")
+    ax.set_xticks(x)
+    ax.set_xticklabels([año_calendario(a) for a in años], rotation=45)
+    ax.set_title(titulo)
+    ax.set_xlabel("Año")
+    ax.set_ylim(0, vida * 1.32)
+    ax.grid(axis="y", alpha=0.3)
+    ax.set_axisbelow(True)
+
+
+def figura_ciclos_total(res, out_png):
+    """Ciclos por bateria por tasa de carga, con el formato de figura_degradacion_total: una
+    columna por tasa, battery swapping arriba y on-board abajo; eje y compartido por tasa (la
+    vida util en ciclos depende de la tasa)."""
+    fig, axes = plt.subplots(2, len(res), figsize=(6.2 * len(res), 7.6), sharey="col")
+    for fila, (tec, nombre) in zip(axes, (("Swap", "Battery swapping"), ("OB", "On-board"))):
+        for ax, r in zip(fila, res):
+            titulo = "{}, {} ({} kW)".format(nombre, r["clave"].replace("05C", "0,5C"), POT_TASA[r["clave"]])
+            if r["deg"].get(tec):
+                ciclos, _, vida, _ = ciclos_anuales(r, tec)
+                _panel_ciclos(ax, ciclos, r["deg"][tec], vida, titulo)
+                continue
+            ax.set_title(titulo)
+            ax.text(0.5, 0.5, INVIABLE_FIG, transform=ax.transAxes, ha="center", va="center",
+                    fontsize=13, color="#555555")
+            ax.set_xticks([])
+        fila[0].set_ylabel("Ciclos por batería")
+    h = dict(zip(*axes[0][0].get_legend_handles_labels()[::-1]))
+    orden = ["Ciclos acumulados al inicio del año", "Ciclos del año", "Vida útil hasta el 80 %"]
+    fig.legend([h[k] for k in orden], orden, loc="lower center", bbox_to_anchor=(0.5, -0.04),
+               ncol=len(orden), fontsize=9, frameon=True, edgecolor="gray")
+    fig.suptitle("DET-BDR: ciclos por batería por tasa de carga, solo red", fontsize=12)
     fig.tight_layout()
     fig.savefig(out_png, dpi=150, bbox_inches="tight")
     plt.close(fig)
@@ -912,7 +1077,9 @@ def figura_total(res, out_png):
     barras, grupos = [], []
     for g, r in enumerate(res):
         x0 = g * 2.6
-        barras += [(x0, "BS", r["costos"]["Swap ajustado"]), (x0 + 1.0, "OB", r["costos"].get("OB comparable"))]
+        c = r["costos"]
+        barras += [(x0, "BS", c.get("Swap energía común", c["Swap ajustado"])),
+                   (x0 + 1.0, "OB", c.get("OB energía común", c.get("OB comparable")))]
         grupos.append((x0 + 0.5, r))
     xs = np.array([b[0] for b in barras])
     tot = np.array([b[2]["total_cost"] if b[2] else 0.0 for b in barras]) / 1000.0
@@ -927,14 +1094,13 @@ def figura_total(res, out_png):
         ax.bar(xs, vals, 0.8, bottom=bottom, color=color, label=etiqueta, edgecolor="black", linewidth=0.5)
         segmentos += [(xi, b0, v, color, t) for xi, b0, v, t in zip(xs, bottom, vals, tot) if v > 0]
         bottom += vals
-    # Cada item como % del total de su barra, dentro de su tramo; los que no caben (la
-    # potencia de punta, < 1 %) quedan sin numero (decisiones de la usuaria, 2026-11-12).
+    # Cada item en kUSD dentro de su tramo (Teniente: valor y no % del total, decision de la
+    # usuaria 2026-11-23); los que no caben (la potencia de punta) quedan sin numero.
     for xi, b0, v, color, t in segmentos:
         if v >= 0.03 * ymax:
             r, g_, b_ = matplotlib.colors.to_rgb(color)
             tinta = "white" if 0.2126 * r + 0.7152 * g_ + 0.0722 * b_ < 0.5 else "#222222"
-            ax.text(xi, b0 + v / 2, "{:.1f} %".format(100 * v / t).replace(".", ","), ha="center",
-                    va="center", fontsize=8, color=tinta)
+            ax.text(xi, b0 + v / 2, miles(v), ha="center", va="center", fontsize=8, color=tinta)
     for (xi, _, filas), t in zip(barras, tot):
         if filas:
             ax.text(xi, t + 0.01 * ymax, miles(t), ha="center", va="bottom", fontsize=9, fontweight="bold")
@@ -947,7 +1113,7 @@ def figura_total(res, out_png):
     ax.set_xticklabels([b[1] for b in barras])
     ax.set_ylim(0, ymax)
     ax.set_ylabel("Costo total [kUSD, VP 14 años]")
-    ax.set_title("Teniente: costo total del horizonte, battery swapping vs on-board")
+    ax.set_title("DET-BDR: costo total del horizonte, battery swapping vs on-board")
     ax.grid(axis="y", alpha=0.3)
     ax.set_axisbelow(True)
     h, l = ax.get_legend_handles_labels()
@@ -1048,8 +1214,14 @@ estación, días 15 y 196). Swap: solución final de cada tasa **después** de l
 cargador; on-board: su solución final, cargando a la potencia del cargador, por el mismo LP.
 Misma metodología que `resultados_finales_dch/`.
 
-| Tasa | BS modelo (UB) | BS LB | Gap BS | BS ajustado | On-board | OB LB | Gap OB | BS vs OB |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
+**Energía común.** Las seis soluciones cumplen la misma meta de producción, pero swap
+consumía ~2,5 % más energía de tracción por elegir puntos de extracción más lejanos (su
+modelo cobra cada recarga como un bloque fijo y no ve el kWh en la factura). Se reporta en
+todas la energía de red de la asignación de menor consumo, {energia_comun} USD (OB 1C), y el
+total se ajusta por la diferencia (columnas "energía común"; BS vs OB se calcula con ellas).
+
+| Tasa | BS modelo (UB) | BS LB | Gap BS | BS ajustado | On-board | OB LB | Gap OB | BS energía común | OB energía común | BS vs OB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 {filas}
 
 Swap 0,5C y 1C: solución final = la de la corrida anterior sin el cargador que nunca
@@ -1059,11 +1231,25 @@ sin la regla de un cargador por nave no la mejoró, pero su LB es la válida.
 Gaps de swap (7-8 %): la LB es floja porque el maestro acepta planes con pocas naves que no
 operan. Las diferencias de 1C y 2C quedan dentro de ese gap.
 
+## Baterías por tecnología
+
+{baterias}
+
+Lectura: los ciclos de la flota (el uso total) son casi iguales en las dos tecnologías, porque
+los fija la producción; swap no degrada menos en total, reparte el mismo uso entre más
+baterías (las de la estación, que necesita para operar mientras otras cargan). Cada batería
+hace menos ciclos al año y tarda más años en llegar al 80 %. A 0,5C la estación necesita 4
+baterías (cada carga dura ~2 h) y el reparto alcanza para los 14 años; a 1C y 2C bastan 2 y
+swap también reemplaza. Supuestos del modelo detrás de esto: degradación solo por ciclos (sin
+envejecimiento calendario) y rotación uniforme de las baterías de swap.
+
 ## Contenido
 
 - `resumen_swap_vs_ob_det.xlsx`: hojas Resumen, Costos (variantes por tasa), Infraestructura,
   Infraestructura anual, Energía (MWh del horizonte), Degradación, Consumer y Notas.
-- `costo_total_det.png`: BS ajustado vs OB, desagregado.
+- `costo_total_det.png`: BS vs OB con energía común, desagregado.
+- `ciclos_det.png`: ciclos por batería por año y tasa (acumulados desde el último reemplazo y
+  del año), contra la vida útil hasta el 80 %.
 - `caso_<tasa>/`: `comparacion/`, `battery_swapping_modelo/` (json_plotter, antes del ajuste),
   `battery_swapping_ajustado/` y `on_board/` (json_plotter de Elmo_ob); ver el LEEME.md de
   cada caso.
@@ -1090,13 +1276,40 @@ def escribir_leeme_general(res, path):
         s_a = c["Swap ajustado"]["total_cost"]
         if r["ob"]:
             o_m, o_c = c["OB modelo"]["total_cost"], c["OB comparable"]["total_cost"]
-            ob = "{:,.0f} | {:,.0f} | {:.2%} | {:+.2%}".format(o_c, r["ob"]["lb"], gap(o_m, r["ob"]["lb"]),
-                                                             s_a / o_c - 1)
+            s_e, o_e = c["Swap energía común"]["total_cost"], c["OB energía común"]["total_cost"]
+            ob = "{:,.0f} | {:,.0f} | {:.2%} | {:,.0f} | {:,.0f} | {:+.2%}".format(
+                o_c, r["ob"]["lb"], gap(o_m, r["ob"]["lb"]), s_e, o_e, s_e / o_e - 1)
         else:
-            ob = INVIABLE + " | – | – | –"
+            ob = INVIABLE + " | – | – | – | – | –"
         filas.append("| {} | {:,.0f} | {:,.0f} | {:.2%} | {:,.0f} | {} |".format(
             r["clave"].replace("05C", "0,5C"), r["ub"], r["lb"], gap(r["ub"], r["lb"]), s_a, ob))
-    path.write_text(LEEME_GENERAL.format(filas="\n".join(filas), infactible=OB_INFACTIBLE), encoding="utf-8")
+    path.write_text(LEEME_GENERAL.format(filas="\n".join(filas), infactible=OB_INFACTIBLE,
+                                         energia_comun="{:,.0f}".format(res[0]["energia_comun"]),
+                                         baterias=tabla_baterias_md(res)),
+                    encoding="utf-8")
+
+
+def tabla_baterias_md(res):
+    """Tabla markdown de baterias(): una columna por tasa y tecnologia."""
+    cols = [(r["clave"].replace("05C", "0,5C"), f) for r in res for f in baterias(r)]
+    enc = ["{} {}".format(t, "BS" if f["Tecnología"] == "Battery swapping" else "OB") for t, f in cols]
+    filas_md = [
+        ("Baterías en operación (máx.)", lambda f: "{:.0f} ({:.0f} LHD + {:.0f})".format(
+            f["Baterías en operación (máx.)"], f["LHD activos (máx.)"], f["Baterías en estación (máx.)"])
+            if f["Baterías en estación (máx.)"] else "{:.0f}".format(f["Baterías en operación (máx.)"])),
+        ("Baterías por LHD (promedio)", lambda f: "{:.2f}".format(f["Baterías por LHD (promedio)"])),
+        ("Ciclos por batería al año (promedio)", lambda f: "{:.0f}".format(f["Ciclos por batería al año (promedio)"])),
+        ("Vida útil hasta el 80 % [ciclos]", lambda f: "{:,.0f}".format(f["Vida útil hasta el 80 % [ciclos]"])),
+        ("Años de vida a ritmo promedio", lambda f: "{:.1f}".format(f["Años de vida a ritmo promedio"])),
+        ("Ciclos de la flota en el horizonte", lambda f: "{:,.0f}".format(f["Ciclos de la flota en el horizonte"])),
+        ("Reemplazos", lambda f: f["Reemplazos (años)"]),
+        ("Baterías compradas en el horizonte", lambda f: "{:.0f}".format(f["Baterías compradas en el horizonte"])),
+        ("Capacidad al final del horizonte", lambda f: "{:.1%}".format(f["Capacidad al final [% nominal]"])),
+    ]
+    out = ["| | " + " | ".join(enc) + " |", "|---|" + "---:|" * len(enc)]
+    for nombre, fmt in filas_md:
+        out.append("| {} | {} |".format(nombre, " | ".join(fmt(f) for _, f in cols)))
+    return "\n".join(out)
 
 
 # ------------------------------------------------------------------ main --
@@ -1145,10 +1358,19 @@ def main():
                 tasa, r["ub"], s_a, "{:,.0f} ({:+.2%})".format(o_c, s_a / o_c - 1) if o_c else INVIABLE,
                 r["control_swap"], "{:+.2f}".format(r["control_ob"]) if r["control_ob"] is not None else "-"),
                 flush=True)
+        e = energia_comun(res)
+        if e is not None:
+            print("energía común {:,.0f}".format(e))
+            for r in res:
+                c = r["costos"]
+                if "OB energía común" in c:
+                    s, o = c["Swap energía común"]["total_cost"], c["OB energía común"]["total_cost"]
+                    print("[{}] energía común: swap {:,.0f} | OB {:,.0f} ({:+.2%})".format(r["clave"], s, o, s / o - 1))
         escribir_excel(res, OUT / "resumen_swap_vs_ob_det.xlsx")
         if len(res) == len(FINALES):
             figura_total(res, OUT / "costo_total_det.png")
             figura_degradacion_total(res, OUT / "degradacion_det.png")
+            figura_ciclos_total(res, OUT / "ciclos_det.png")
             figura_despacho_punta(res, OUT / "despacho_punta_Y{}_d196.png".format(a.anio), a.anio, 196)
             escribir_leeme_general(res, OUT / "LEEME.md")
 
