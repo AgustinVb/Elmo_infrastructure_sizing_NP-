@@ -1,0 +1,164 @@
+[modelo] ELMO_NAVES_COMPARTIDAS: bays_limit_swap = swaps + baterias cargando <= N_bays
+[BD] particion en 86s: 1,146,596 columnas, 709,531 filas; maestro 968 variables (392 enteras) y 1567 filas; 28 bloques; 28 presupuestos; copias por bloque 8-10
+[BD] 28 subproblemas y maestro armados en 25s (4 en paralelo x 4 hilos)
+Set parameter Username
+Set parameter LicenseID to value 2855333
+Academic license - for non-commercial use only - expires 2027-08-23
+[LS] corte de cargas en los dias, funcion de b_bar (822 MIP de la cota, 2 al tope de 30s, 106 filas, 187s); rango de b_bar por año 2:[386.2,482.0], 3:[387.7,482.0], 4:[388.5,482.0], 5:[388.9,482.0], 6:[389.3,482.0], 7:[390.6,482.0], 8:[390.6,482.0], 9:[390.6,482.0], 10:[390.8,482.0], 11:[389.4,482.0], 12:[388.3,482.0], 13:[387.7,482.0], 14:[386.0,482.0]
+[LS]    n_corte en el rango (dia 15): 1:1->1 (0 aristas), 10:25->20 (6 aristas), 11:18->15 (4 aristas), 12:13->11 (3 aristas), 13:9->7 (3 aristas), 14:4->3 (2 aristas), 2:4->3 (2 aristas), 3:8->7 (2 aristas), 4:13->10 (4 aristas), 5:16->13 (4 aristas), 6:19->15 (5 aristas), 7:24->19 (6 aristas), 8:24->20 (5 aristas), 9:25->20 (6 aristas)
+[LS]    MIP al tope (año, dia, cap, cota usada, incumbente): (4,15,399.2,12,13.0), (4,196,399.2,12,13.0)
+[LS] sin incumbente: la Fase 1 arranca en el maestro relajado
+[BD] cota de theta (dias con inversion libre): suma 0.00
+[BD] arranque en el incumbente: costo con operacion LP 164,595,130.68, holgura de enlaces 163
+[BD] E1 it  1  L 511,046.44  U_e 164,595,130.68 (99.690%)  UB -  holgura 242  161s (total 9.2 min)
+[BD] E1 it  2  L 511,641.41  U_e 164,595,130.68 (99.689%)  UB -  holgura 1.83e+03  31s (total 9.8 min)
+[BD] E1 it  3  L 881,489.77  U_e 164,595,130.68 (99.464%)  UB -  holgura 2.17e+03  141s (total 12.1 min)
+[BD] E1 it  4  L 1,218,839.89  U_e 41,227,495.22 (97.044%)  UB -  holgura 22.8  8s (total 12.2 min)
+[BD] E1 it  5  L 1,496,871.37  U_e 11,442,063.64 (86.918%)  UB -  holgura 1.08  4s (total 12.3 min)
+[BD] E1 it  6  L 2,052,347.40  U_e 5,915,971.45 (65.308%)  UB -  holgura 0  2s (total 12.3 min)
+[BD] E1 it  7  L 2,068,897.01  U_e 5,915,971.45 (65.029%)  UB -  holgura 6.09  25s (total 12.8 min)
+[BD] E1 it  8  L 2,419,575.08  U_e 4,065,028.17 (40.478%)  UB -  holgura 0  17s (total 13.0 min)
+[BD] E2 it  1  L 3,246,992.79  U_e 25,822,389.49 (87.426%)  UB -  holgura 15.8  14s (total 13.3 min)
+[BD] E2 it  2  L 3,354,759.25  U_e 8,829,650.22 (62.006%)  UB -  holgura 3.69  5s (total 13.4 min)
+[BD] E2 it  3  L 3,403,253.14  U_e 5,047,229.93 (32.572%)  UB -  holgura 0.892  3s (total 13.4 min)
+[BD] E2 it  4  L 3,422,364.73  U_e 4,004,987.38 (14.547%)  UB -  holgura 0.326  5s (total 13.5 min)
+[BD] E2 it  5  L 3,434,225.77  U_e 3,583,685.38 (4.171%)  UB -  holgura 0.0141  12s (total 13.7 min)
+[BD] E2 it  6  L 3,445,898.55  U_e 3,490,714.15 (1.284%)  UB -  holgura 0.00964  8s (total 13.8 min)
+[BD] E2 it  7  L 3,452,068.88  U_e 3,490,714.15 (1.107%)  UB -  holgura 0.0949  6s (total 13.9 min)
+[BD] E2 it  8  L 3,455,243.63  U_e 3,463,413.64 (0.236%)  UB -  holgura 0  6s (total 14.0 min)
+[BD] E2 it  9  L 3,455,243.63  U_e 3,457,392.27 (0.062%)  UB -  holgura 0  6s (total 14.1 min)
+[BD] E2 it 10  L 3,455,243.63  U_e 3,456,469.71 (0.035%)  UB -  holgura 0.000565  3s (total 14.2 min)
+[BD] E2 it 11  L 3,455,243.63  U_e 3,455,696.92 (0.013%)  UB -  holgura 0  1s (total 14.2 min)
+[BD] E2 it 12  L 3,455,243.63  U_e 3,455,548.89 (0.009%)  UB -  holgura 0.000121  2s (total 14.2 min)
+[LS] Fase 1 (1806s): LB 3,455,243.63, 588 cortes
+[LS] UB inicial: inversion del maestro [bays 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | chargers 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | n_ssee_k 1 | batteries 1,2,2,2,2,4,4,4,4,4,4,4,4,4], reemplazo en ningun año; energia por año (kWh) 1:358, 2:2,140, 3:4,625, 4:7,187, 5:8,906, 6:10,783, 7:13,624, 8:14,076, 9:14,199, 10:14,342, 11:10,170, 12:7,563, 13:4,712, 14:1,947
+[LS]    dias sin operacion con esta inversion: (10, 15) status 9 300s, (10, 196) status 3 0s, (4, 196) status 3 0s, (7, 15) status 9 300s, (7, 196) status 9 300s, (8, 15) status 9 300s, (8, 196) status 3 1s, (9, 15) status 9 300s
+[LS]    tampoco con P_pot libre: (10, 15) status 9 600s, (10, 196) status 9 600s, (7, 15) status 9 600s, (8, 196) status 9 600s, (9, 15) status 9 600s, (9, 196) status 9 600s
+[LS] UB inicial, pasada 1 (DP, D final 386.7): [bays 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | chargers 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | n_ssee_k 1 | batteries 1,2,2,2,3,4,4,4,4,4,4,4,4,4] R [] -> sin solucion
+[LS] sin UB inicial (3980s): la daran las soluciones del branch-and-cut
+[LS] rangos de 87 copias en 0s
+[LS] n_ssee_k(station_1) <= 4 (2 MW); el maestro daba 1e+100
+[LS] P_pot(1) <= 3000 (p_peak, 3000 kW); el maestro daba 1e+100
+[LS] P_pot(2) <= 3000 (p_peak, 3000 kW); el maestro daba 1e+100
+[LS] P_pot(3) <= 3000 (p_peak, 3000 kW); el maestro daba 1e+100
+[LS] P_pot(4) <= 3000 (p_peak, 3000 kW); el maestro daba 1e+100
+[LS] P_pot(5) <= 3000 (p_peak, 3000 kW); el maestro daba 1e+100
+[LS] P_pot(6) <= 3000 (p_peak, 3000 kW); el maestro daba 1e+100
+[LS] P_pot(7) <= 3000 (p_peak, 3000 kW); el maestro daba 1e+100
+[LS] P_pot(8) <= 3000 (p_peak, 3000 kW); el maestro daba 1e+100
+[LS] P_pot(9) <= 3000 (p_peak, 3000 kW); el maestro daba 1e+100
+[LS] P_pot(10) <= 3000 (p_peak, 3000 kW); el maestro daba 1e+100
+[LS] P_pot(11) <= 3000 (p_peak, 3000 kW); el maestro daba 1e+100
+[LS] P_pot(12) <= 3000 (p_peak, 3000 kW); el maestro daba 1e+100
+[LS] P_pot(13) <= 3000 (p_peak, 3000 kW); el maestro daba 1e+100
+[LS] P_pot(14) <= 3000 (p_peak, 3000 kW); el maestro daba 1e+100
+[LS] rangos de 28 presupuestos en 21s
+[LS] codificacion binaria: 57 copias enteras, 170 bits; rangos X(station_1_1):[0,1], X(station_1_2):[0,1], X(station_1_3):[0,1], X(station_1_4):[0,1], X(station_1_5):[0,1], X(station_1_6):[0,1], X(station_1_7):[0,1], X(station_1_8):[0,1], X(station_1_9):[0,1], X(station_1_10):[0,1], X(station_1_11):[0,1], X(station_1_12):[0,1], X(station_1_13):[0,1], X(station_1_14):[0,1], N_bays(station_1_1):[0,4], N_bays(station_1_2):[0,4], N_bays(station_1_3):[0,4], N_bays(station_1_4):[0,4], N_bays(station_1_5):[0,4], N_bays(station_1_6):[0,4], N_bays(station_1_7):[0,4], N_bays(station_1_8):[0,4], N_bays(station_1_9):[0,4], N_bays(station_1_10):[0,4], N_bays(station_1_11):[0,4], N_bays(station_1_12):[0,4], N_bays(station_1_13):[0,4], N_bays(station_1_14):[0,4], N_chargers(station_1_1):[0,8], N_chargers(station_1_2):[0,8], N_chargers(station_1_3):[0,8], N_chargers(station_1_4):[0,8], N_chargers(station_1_5):[0,8], N_chargers(station_1_6):[0,8], N_chargers(station_1_7):[0,8], N_chargers(station_1_8):[0,8], N_chargers(station_1_9):[0,8], N_chargers(station_1_10):[0,8], N_chargers(station_1_11):[0,8], N_chargers(station_1_12):[0,8], N_chargers(station_1_13):[0,8], N_chargers(station_1_14):[0,8], n_ssee_k(station_1):[1,4], N_batteries(station_1_1):[0,8], N_batteries(station_1_2):[0,8], N_batteries(station_1_3):[0,8], N_batteries(station_1_4):[0,8], N_batteries(station_1_5):[0,8], N_batteries(station_1_6):[0,8], N_batteries(station_1_7):[0,8], N_batteries(station_1_8):[0,8], N_batteries(station_1_9):[0,8], N_batteries(station_1_10):[0,8], N_batteries(station_1_11):[0,8], N_batteries(station_1_12):[0,8], N_batteries(station_1_13):[0,8], N_batteries(station_1_14):[0,8]
+[LS] niveles de capacidad: 52 binarias; por año 2:2, 3:2, 4:4, 5:4, 6:5, 7:6, 8:5, 9:6, 10:6, 11:4, 12:3, 13:3, 14:2
+[LS]    año 10, dia 15: <=396.1:25 <=413.6:24 <=433.4:23 <=455.1:22 <=480.1:21 <=482.0:20
+[LS]    año 11, dia 15: <=397.4:18 <=421.7:17 <=449.6:16 <=482.0:15
+[LS]    año 12, dia 15: <=418.9:13 <=455.2:12 <=482.0:11
+[LS]    año 13, dia 15: <=390.6:9 <=448.4:8 <=482.0:7
+[LS]    año 14, dia 15: <=436.5:4 <=482.0:3
+[LS]    año 2, dia 15: <=474.8:4 <=482.0:3
+[LS]    año 3, dia 15: <=438.8:8 <=482.0:7
+[LS]    año 4, dia 15: <=399.2:13 <=434.0:12 <=475.0:11 <=482.0:10
+[LS]    año 5, dia 15: <=396.1:16 <=423.6:15 <=455.1:14 <=482.0:13
+[LS]    año 6, dia 15: <=398.6:19 <=422.0:18 <=449.0:17 <=478.5:16 <=482.0:15
+[LS]    año 7, dia 15: <=391.7:24 <=411.6:23 <=432.7:22 <=454.9:21 <=479.2:20 <=482.0:19
+[LS]    año 8, dia 15: <=406.9:24 <=426.4:23 <=447.4:22 <=471.0:21 <=482.0:20
+[LS]    año 9, dia 15: <=391.5:25 <=410.1:24 <=429.5:23 <=450.9:22 <=473.6:21 <=482.0:20
+Set parameter OutputFlag to value 1
+Set parameter LogFile to value "output/Resultados_finales_tesis/DET/casos_finales_v4_swap/05C/RED/lshaped\maestro_bc.log"
+Gurobi Optimizer version 10.0.0 build v10.0.0rc2 (win64)
+
+CPU model: Intel(R) Core(TM) i9-14900K, instruction set [SSE2|AVX|AVX2]
+Thread count: 24 physical cores, 32 logical processors, using up to 8 threads
+
+Optimize a model with 2251 rows, 1246 columns and 8566 nonzeros
+Model fingerprint: 0x906bc026
+Variable types: 632 continuous, 614 integer (501 binary)
+Coefficient statistics:
+  Matrix range     [1e-09, 1e+06]
+  Objective range  [1e+00, 5e+05]
+  Bounds range     [1e-06, 3e+03]
+  RHS range        [2e-12, 2e+07]
+Warning: Model contains large matrix coefficient range
+         Consider reformulating model or setting NumericFocus parameter
+         to avoid numerical issues.
+
+[LS] cb    1 lp      LB -  UB - (nan%)  cortes LP 1 + nivel 20 (+21, viol 1.1e+05) enteros 0 (+0)  LP 68s MILP 0s  [bays 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | chargers 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | n_ssee_k 1 | batteries 1,2,2,2,3,4,4,4,4,4,4,4,4,4]  B<= 482 482 475 482 478 455 447 451 433 422 419 448 436
+Processing MIP start from previous solve: 0 nodes explored in subMIP, total elapsed time 68s
+[LS] cb    2 lp      LB -  UB - (nan%)  cortes LP 2 + nivel 40 (+21, viol 1.1e+05) enteros 0 (+0)  LP 68s MILP 0s  [bays 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | chargers 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | n_ssee_k 1 | batteries 1,2,2,2,3,4,4,4,4,4,4,4,4,4]  B<= 482 482 475 482 478 455 447 451 433 422 419 448 436
+[LS] cb    3 lp      LB -  UB - (nan%)  cortes LP 3 + nivel 60 (+21, viol 1.1e+05) enteros 0 (+0)  LP 68s MILP 0s  [bays 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | chargers 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | n_ssee_k 1 | batteries 1,2,2,2,3,4,4,4,4,4,4,4,4,4]  B<= 482 482 475 482 478 455 447 451 433 422 419 448 436
+MIP start from previous solve did not produce a new incumbent solution
+Processed MIP start in 67.90 seconds (0.00 work units)
+
+Presolve removed 715 rows and 220 columns
+Presolve time: 0.03s
+Presolved: 1536 rows, 1026 columns, 6018 nonzeros
+Variable types: 529 continuous, 497 integer (415 binary)
+[LS] cb    4 lp      LB 1,316,342.52  UB - (nan%)  cortes LP 9 + nivel 82 (+28, viol 5.9e+05) enteros 0 (+0)  LP 73s MILP 0s  [bays 0,4,4,4,4,4,4,4,4,4,4,4,4,4 | chargers 0,4,4,4,4,4,4,4,4,4,4,4,4,4 | n_ssee_k 1 | batteries 0,8,8,8,8,8,8,8,8,8,8,8,8,8]  B<= 475 482 475 482 478 455 447 451 433 450 419 448 436
+
+Root simplex log...
+
+Iteration    Objective       Primal Inf.    Dual Inf.      Time
+       0   -7.0438169e+06   6.964266e+05   0.000000e+00     73s
+    1455    2.8884285e+06   0.000000e+00   0.000000e+00     73s
+
+Root relaxation: objective 2.888429e+06, 1455 iterations, 0.02 seconds (0.03 work units)
+
+    Nodes    |    Current Node    |     Objective Bounds      |     Work
+ Expl Unexpl |  Obj  Depth IntInf | Incumbent    BestBd   Gap | It/Node Time
+
+     0     0 2888428.50    0  167          - 2888428.50      -     -   72s
+[LS] cb    5 lp      LB 2,888,428.50  UB - (nan%)  cortes LP 20 + nivel 98 (+27, viol 3.3e+03) enteros 0 (+0)  LP 73s MILP 0s  [bays 4,4,4,4,4,4,4,4,4,4,4,4,4,4 | chargers 4,4,4,4,5,6,6,6,6,7,7,7,7,7 | n_ssee_k 1 | batteries 8,8,8,8,8,8,8,8,8,8,8,8,8,8]  B<= 482 482 482 482 478 479 471 451 455 450 455 448 436
+[LS] cb    6 lp      LB 2,888,428.50  UB - (nan%)  cortes LP 27 + nivel 106 (+15, viol 2.8e+03) enteros 0 (+0)  LP 74s MILP 0s  [bays 4,4,4,4,4,4,4,4,4,4,4,4,4,4 | chargers 4,4,4,4,5,6,6,6,6,7,7,7,7,7 | n_ssee_k 1 | batteries 8,8,8,8,8,8,8,8,8,8,8,8,8,8]  B<= 482 482 482 482 478 479 471 451 455 450 455 448 436
+[LS] cb    7 lp      LB 2,888,428.50  UB - (nan%)  cortes LP 30 + nivel 108 (+5, viol 1.7e+03) enteros 0 (+0)  LP 74s MILP 0s  [bays 4,4,4,4,4,4,4,4,4,4,4,4,4,4 | chargers 4,4,4,4,5,6,6,6,6,7,7,7,7,7 | n_ssee_k 1 | batteries 8,8,8,8,8,8,8,8,8,8,8,8,8,8]  B<= 482 482 482 482 478 479 471 451 455 450 455 448 436
+[LS]    dias sin operacion con esta inversion: (10, 196) status 9 120s, (7, 15) status 9 120s, (7, 196) status 9 120s, (8, 196) status 9 120s
+[LS]    con P_pot libre: (10, 196) 240s, (7, 15) 240s, (7, 196) 240s, (8, 196) 240s; P_pot(10) 0.0->241.0
+[LS]    b_bar del maestro sobre la capacidad real (vuelta 1): 2:481.72>481.67, 3:480.19>480.11, 4:477.17>477.02, 5:473.21>472.99, 6:468.63>468.31, 7:463.37>462.83, 8:457.10>456.39, 9:450.50>449.63, 10:443.78>442.71, 11:436.87>435.64, 12:431.21>429.79, 13:426.60>425.08, 14:423.18>421.51
+[LS]    dias sin operacion con esta inversion: (10, 15) status 9 120s, (10, 196) status 9 120s, (7, 196) status 9 120s, (8, 196) status 9 120s, (9, 196) status 9 120s
+[LS]    tampoco con P_pot libre: (10, 15) status 9 240s
+[LS] cb    8 entero  LB 2,888,428.50  UB - (nan%)  cortes LP 30 + nivel 108 (+0, viol 0) enteros 6 (+6)  LP 75s MILP 26s  [bays 4,4,4,4,4,4,4,4,4,4,4,4,4,4 | chargers 4,4,4,4,5,6,6,6,6,7,7,7,7,7 | n_ssee_k 1 | batteries 8,8,8,8,8,8,8,8,8,8,8,8,8,8]  B<= 482 482 482 482 478 479 471 451 455 450 455 448 436
+[LS] cb    9 entero  LB 2,888,428.50  UB - (nan%)  cortes LP 30 + nivel 108 (+0, viol 0) enteros 7 (+1)  LP 87s MILP 387s  [bays 4,4,4,4,4,4,4,4,4,4,4,4,4,4 | chargers 4,4,4,4,5,6,6,6,6,7,7,7,7,7 | n_ssee_k 1 | batteries 8,8,8,8,8,8,8,8,8,8,8,8,8,8]  B<= 482 482 482 482 478 479 471 451 455 450 455 448 436
+     0     0 3049322.52    0  223          - 3049322.52      -     - 2129s
+     0     0 3055509.36    0  213          - 3055509.36      -     - 2129s
+     0     0 3055516.22    0  216          - 3055516.22      -     - 2129s
+     0     0 3095451.86    0  195          - 3095451.86      -     - 2129s
+     0     0 3096958.52    0  216          - 3096958.52      -     - 2129s
+     0     0 3097489.61    0  220          - 3097489.61      -     - 2129s
+     0     0 3097653.81    0  220          - 3097653.81      -     - 2129s
+     0     0 3097684.53    0  222          - 3097684.53      -     - 2129s
+     0     0 3117007.93    0  209          - 3117007.93      -     - 2129s
+     0     0 3120114.48    0  216          - 3120114.48      -     - 2129s
+     0     0 3120418.41    0  217          - 3120418.41      -     - 2129s
+     0     0 3120442.86    0  219          - 3120442.86      -     - 2129s
+     0     0 3125127.11    0  239          - 3125127.11      -     - 2129s
+     0     0 3125410.79    0  238          - 3125410.79      -     - 2129s
+     0     0 3125554.74    0  245          - 3125554.74      -     - 2129s
+     0     0 3126047.62    0  241          - 3126047.62      -     - 2129s
+     0     0 3126047.62    0  210          - 3126047.62      -     - 2129s
+[LS] cb   10 lp      LB 3,126,047.62  UB - (nan%)  cortes LP 41 + nivel 115 (+18, viol 1.4e+06) enteros 7 (+0)  LP 97s MILP 387s  [bays 1,1,1,1,1,1,2,2,2,2,2,2,2,2 | chargers 1,1,1,1,1,1,2,2,2,2,2,2,2,2 | n_ssee_k 1 | batteries 1,1,1,1,2,2,2,2,2,2,2,2,2,2]  B<= 482 482 475 482 482 479 471 451 455 422 419 448 482
+     0     2 3126085.27    0  210          - 3126085.27      -     - 2139s
+   192   206 7363513.08   19   43          - 3170452.03      -  47.0 2140s
+[LS] cb   11 lp      LB 3,186,979.12  UB - (nan%)  cortes LP 55 + nivel 131 (+30, viol 1.3e+06) enteros 7 (+0)  LP 137s MILP 387s  [bays 1,1,1,1,1,1,1,1,1,4,4,4,4,4 | chargers 1,1,1,1,1,1,1,2,2,4,4,4,4,4 | n_ssee_k 1 | batteries 1,1,1,2,2,2,2,2,2,7,7,8,8,8]  B<= 482 482 475 482 478 455 447 430 414 422 419 391 482
+   398   336 3221665.99    6  178          - 3187966.62      -  32.7 2180s
+[LS] cb   12 lp      LB 3,187,966.62  UB - (nan%)  cortes LP 61 + nivel 137 (+12, viol 6.9e+05) enteros 7 (+0)  LP 148s MILP 387s  [bays 1,1,1,1,1,1,1,1,1,3,3,3,4,4 | chargers 1,1,1,1,1,1,1,2,2,3,3,3,4,4 | n_ssee_k 1 | batteries 2,2,2,2,2,2,2,2,2,6,6,6,7,7]  B<= 482 482 475 482 478 455 447 430 414 422 419 448 436
+   454   370 3224531.42    7  178          - 3187966.62      -  31.3 2191s
+[LS] cb   13 lp      LB 3,187,966.62  UB - (nan%)  cortes LP 63 + nivel 141 (+6, viol 1.4e+05) enteros 7 (+0)  LP 167s MILP 387s  [bays 1,1,1,1,1,1,1,1,1,3,4,4,4,4 | chargers 1,1,1,1,1,1,1,2,2,3,4,4,4,4 | n_ssee_k 1 | batteries 2,2,2,2,2,2,2,2,2,6,6,6,7,7]  B<= 482 482 475 482 478 455 447 430 414 422 419 448 436
+   504   395 3235237.39   11  171          - 3187966.62      -  32.7 2211s
+[LS] cb   14 lp      LB 3,187,966.62  UB - (nan%)  cortes LP 73 + nivel 148 (+17, viol 7.8e+05) enteros 7 (+0)  LP 188s MILP 387s  [bays 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | chargers 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | n_ssee_k 1 | batteries 1,1,1,1,2,2,2,2,2,2,2,2,2,2]  B<= 482 482 475 482 478 455 426 430 414 482 482 482 482
+   565   445 3269662.96   17  142          - 3187966.62      -  37.7 2231s
+[LS] cb   15 lp      LB 3,187,966.62  UB - (nan%)  cortes LP 80 + nivel 151 (+10, viol 3.4e+05) enteros 7 (+0)  LP 242s MILP 387s  [bays 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | chargers 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | n_ssee_k 1 | batteries 1,2,2,2,2,2,2,2,2,2,2,2,2,2]  B<= 482 482 475 482 478 455 447 482 480 482 455 448 436
+[LS] cb   16 lp      LB 3,187,966.62  UB - (nan%)  cortes LP 89 + nivel 156 (+14, viol 1.6e+06) enteros 7 (+0)  LP 315s MILP 387s  [bays 1,1,1,1,1,2,2,2,2,2,2,2,4,4 | chargers 1,1,1,1,1,2,2,2,2,2,2,2,6,6 | n_ssee_k 1 | batteries 1,1,1,1,1,2,2,2,2,2,2,2,8,8]  B<= 482 482 475 482 478 479 471 451 433 422 419 391 482
+   603   492 3273890.64   20  136          - 3187966.62      -  38.2 2359s
+[LS] cb   17 lp      LB 3,187,966.62  UB - (nan%)  cortes LP 92 + nivel 159 (+6, viol 6.2e+04) enteros 7 (+0)  LP 327s MILP 387s  [bays 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | chargers 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | n_ssee_k 1 | batteries 1,2,2,2,2,2,2,2,2,2,2,2,2,2]  B<= 482 482 475 482 478 455 447 482 480 482 455 448 482
+   735   556 infeasible   24               - 3187966.62      -  38.2 2371s
+[LS] cb   18 lp      LB 3,187,966.62  UB - (nan%)  cortes LP 95 + nivel 159 (+3, viol 3.3e+05) enteros 7 (+0)  LP 339s MILP 387s  [bays 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | chargers 1,1,1,1,2,2,2,2,2,2,2,2,2,2 | n_ssee_k 1 | batteries 1,2,2,2,2,2,2,2,2,2,2,2,2,2]  B<= 482 482 475 482 478 455 447 482 480 482 455 448 436
+   801   561 5028575.64   37   38          - 3187966.62      -  38.1 2382s
+[LS] cb   19 lp      LB 3,187,966.62  UB - (nan%)  cortes LP 103 + nivel 165 (+14, viol 6.2e+05) enteros 7 (+0)  LP 359s MILP 387s  [bays 1,1,1,1,1,1,1,1,1,2,2,2,2,2 | chargers 1,1,1,1,1,2,2,2,2,2,2,2,2,2 | n_ssee_k 1 | batteries 1,1,1,1,2,2,2,2,2,2,2,2,2,2]  B<= 482 482 475 482 449 455 447 482 480 482 455 448 482
+[LS] cb   20 lp      LB 3,187,966.62  UB - (nan%)  cortes LP 105 + nivel 165 (+2, viol 3.1e+04) enteros 7 (+0)  LP 379s MILP 387s  [bays 1,1,1,1,2,2,2,2,2,2,2,3,3,3 | chargers 1,1,1,1,2,2,2,2,2,2,2,3,3,3 | n_ssee_k 1 | batteries 1,2,2,2,2,2,2,2,2,2,2,3,5,5]  B<= 482 482 475 482 478 455 447 482 480 482 455 448 436
+   889   635 3566660.08   28  101          - 3187966.62      -  37.3 2422s
+[LS] cb   21 lp      LB 3,187,966.62  UB - (nan%)  cortes LP 109 + nivel 168 (+7, viol 5.4e+05) enteros 7 (+0)  LP 401s MILP 387s  [bays 1,1,1,1,1,1,1,1,1,2,2,2,2,2 | chargers 1,1,1,1,1,2,2,2,2,2,2,2,2,2 | n_ssee_k 1 | batteries 1,1,1,1,2,2,2,2,2,2,2,3,3,3]  B<= 482 482 475 482 449 455 447 482 480 482 455 448 482
+[LS]    dias sin operacion con esta inversion: (10, 15) status 9 120s, (10, 196) status 3 1s, (4, 196) status 3 0s, (6, 196) status 9 120s, (7, 15) status 9 120s, (7, 196) status 3 3s, (8, 15) status 9 120s, (8, 196) status 3 1s

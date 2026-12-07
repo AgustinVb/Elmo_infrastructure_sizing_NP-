@@ -1,0 +1,28 @@
+Traceback (most recent call last):
+  File "C:\Users\TECNO-MASTER\Desktop\Elmo_infrastructure_sizing_NP-\lshaped.py", line 298, in <module>
+    sys.exit(main())
+  File "C:\Users\TECNO-MASTER\Desktop\Elmo_infrastructure_sizing_NP-\lshaped.py", line 133, in main
+    _s, ms, ts = build_mine(ns)
+  File "C:\Users\TECNO-MASTER\Desktop\Elmo_infrastructure_sizing_NP-\setup.py", line 56, in build_mine
+    series = Series(join(args.data_folder, args.series))
+  File "C:\Users\TECNO-MASTER\Desktop\Elmo_infrastructure_sizing_NP-\src\io\reader.py", line 77, in __init__
+    super().__init__(filename)
+  File "C:\Users\TECNO-MASTER\Desktop\Elmo_infrastructure_sizing_NP-\src\io\reader.py", line 23, in __init__
+    self.container = read_excel(self.verify(location),
+  File "C:\Users\TECNO-MASTER\Desktop\Elmo_infrastructure_sizing_NP-\.venv_elmo\lib\site-packages\pandas\io\excel\_base.py", line 486, in read_excel
+    data = io.parse(
+  File "C:\Users\TECNO-MASTER\Desktop\Elmo_infrastructure_sizing_NP-\.venv_elmo\lib\site-packages\pandas\io\excel\_base.py", line 1551, in parse
+    return self._reader.parse(
+  File "C:\Users\TECNO-MASTER\Desktop\Elmo_infrastructure_sizing_NP-\.venv_elmo\lib\site-packages\pandas\io\excel\_base.py", line 751, in parse
+    data = self.get_sheet_data(sheet, file_rows_needed)
+  File "C:\Users\TECNO-MASTER\Desktop\Elmo_infrastructure_sizing_NP-\.venv_elmo\lib\site-packages\pandas\io\excel\_openpyxl.py", line 602, in get_sheet_data
+    for row_number, row in enumerate(sheet.rows):
+  File "C:\Users\TECNO-MASTER\Desktop\Elmo_infrastructure_sizing_NP-\.venv_elmo\lib\site-packages\openpyxl\worksheet\_read_only.py", line 96, in _cells_by_row
+    row = self._get_row(row, min_col, max_col, values_only)
+  File "C:\Users\TECNO-MASTER\Desktop\Elmo_infrastructure_sizing_NP-\.venv_elmo\lib\site-packages\openpyxl\worksheet\_read_only.py", line 125, in _get_row
+    new_row[idx] = ReadOnlyCell(self, **cell)
+  File "C:\Users\TECNO-MASTER\Desktop\Elmo_infrastructure_sizing_NP-\.venv_elmo\lib\site-packages\openpyxl\cell\read_only.py", line 20, in __init__
+    self.value = value
+  File "C:\Users\TECNO-MASTER\Desktop\Elmo_infrastructure_sizing_NP-\.venv_elmo\lib\site-packages\openpyxl\cell\read_only.py", line 114, in value
+    if self._value is not None:
+AttributeError: 'NoneType' object has no attribute '_value'

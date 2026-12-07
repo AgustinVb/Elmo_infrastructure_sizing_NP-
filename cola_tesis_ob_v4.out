@@ -1,0 +1,674 @@
+[cola r1 inicio] 2026-10-18 22:13:39 (llevo 0.0 h, quedan 66.0 h) casos 6 | Benders 6 h por caso, tope global 66 h (hasta 2026-10-21 16:13:39)
+[cola r1 6/8 Produccion_base/zona_centro/05C/P_red_gen_bat] 2026-10-18 22:13:39 (llevo 0.0 h, quedan 66.0 h) Nested Benders (max 6.00 h, gap 0.01, corte tras 4 iteraciones sin mejora)
+[STOP] para cortar a mano conservando la solucion, cree: output/Resultados_finales_tesis/Mina_modelo/casos_finales_v4/Produccion_base/zona_centro/05C/P_red_gen_bat/benders\STOP
+[NestedBenders] tope de tiempo: 6.00 h (hasta 2026-10-19 04:13)
+[NestedBenders] presolve de capacidad (peak): meta por anio 1:4,700  2:9,400  3:17,860  4:23,500  5:23,500  6:23,500  7:23,500  8:18,800  9:9,400  10:4,700
+[NestedBenders] presolve de capacidad: anios [4], modulos de 500 kW
+[NestedBenders] presolve capacidad  anio 4  suma: sum n_ssee_k >= 1  (dual 1.0000, primal 1.000, 8s)
+[NestedBenders] presolve capacidad  anio 4  station_1: n_ssee_k >= 1  (dual 1.0000, primal 1.000, 8s)
+[NestedBenders] presolve de capacidad: cotas impuestas al anio 1: station_1: >= 1 (500 kW, anio 4)
+[NestedBenders] presolve de capacidad: la cota agregada (1) no agrega nada sobre las cotas por nave
+[NestedBenders] presolve de capacidad: 16s
+[NestedBenders] cota por relajacion operacional (inversion entera)...
+Set parameter OutputFlag to value 1
+Set parameter LogFile to value "output/Resultados_finales_tesis/Mina_modelo/casos_finales_v4/Produccion_base/zona_centro/05C/P_red_gen_bat/benders\op_bound_gurobi.log"
+[Estabilizacion] centro inicial = inversion de la cota operacional
+[NestedBenders] cota operacional = 2,703,388.23  (460,800 binarias relajadas, 577s)
+[Estabilizacion] k=1: caja +-1 en enteras, +-max(25%, 1) en continuas
+[NestedBenders] k=1 FORWARD  anio 1 (1/10)  [UB=(sin cota aun)  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 1: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   y1 d15 fase1: 245,413.78  (optimal, 3s)
+[DayDecomp]   y1 d105 fase1: 245,778.63  (optimal, 3s)
+[DayDecomp]   y1 d196 fase1: 243,708.27  (optimal, 3s)
+[DayDecomp]   y1 d288 fase1: 239,090.43  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=1  Delta_N_chargers=1  n_ssee_k=1  P_max_k=500  G_g=1.081, 0  H=0  P_pot=56.09  R=0  b_bar=482
+[DayDecomp]   y1 d15 fase2: 245,205.08  (optimal, 3s)
+[DayDecomp]   y1 d105 fase2: 245,778.63  (optimal, 3s)
+[DayDecomp]   y1 d196 fase2: 245,246.72  (optimal, 3s)
+[DayDecomp]   y1 d288 fase2: 240,648.38  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,949 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 976,878.81
+[DayDecomp] año 1: listo en 18s
+[NestedBenders] k=1 FORWARD  anio 2 (2/10)  [UB=(sin cota aun)  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 2: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   y2 d15 fase1: 769.04  (optimal, 2s)
+[DayDecomp]   y2 d105 fase1: 5,927.58  (optimal, 2s)
+[DayDecomp]   y2 d196 fase1: 14,906.83  (optimal, 2s)
+[DayDecomp]   y2 d288 fase1: 2,050.41  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=1  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.081, 0  H=0  P_pot=0  R=0  b_bar=477
+[DayDecomp]   y2 d15 fase2: 769.04  (optimal, 3s)
+[DayDecomp]   y2 d105 fase2: 5,927.58  (optimal, 3s)
+[DayDecomp]   y2 d196 fase2: 14,906.83  (optimal, 3s)
+[DayDecomp]   y2 d288 fase2: 2,050.41  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 23,653.85
+[DayDecomp] año 2: listo en 17s
+[NestedBenders] k=1 FORWARD  anio 2  AVISO: residuo McCormick = -199.495959 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=1 FORWARD  anio 3 (3/10)  [UB=(sin cota aun)  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 3: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   y3 d15 fase1: 15,783.77  (optimal, 3s)
+[DayDecomp]   y3 d105 fase1: 24,923.90  (optimal, 3s)
+[DayDecomp]   y3 d196 fase1: 33,875.41  (optimal, 3s)
+[DayDecomp]   y3 d288 fase1: 19,616.53  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=1  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.081, 0  H=0  P_pot=94.4  R=0  b_bar=467.8
+[DayDecomp]   y3 d15 fase2: 18,031.98  (optimal, 3s)
+[DayDecomp]   y3 d105 fase2: 25,358.98  (optimal, 3s)
+[DayDecomp]   y3 d196 fase2: 33,875.41  (optimal, 3s)
+[DayDecomp]   y3 d288 fase2: 21,864.75  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 99,131.11
+[DayDecomp] año 3: listo en 17s
+[NestedBenders] k=1 FORWARD  anio 3  AVISO: residuo McCormick = -1279.266654 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=1 FORWARD  anio 4 (4/10)  [UB=(sin cota aun)  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 4: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   y4 d15 fase1: 115,123.74  (optimal, 6s)
+[DayDecomp]   y4 d105 fase1: 131,639.86  (optimal, 3s)
+[DayDecomp]   y4 d196 fase1: 139,523.10  (optimal, 3s)
+[DayDecomp]   y4 d288 fase1: 123,199.31  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 6s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=1  n_ssee_k=1  P_max_k=500  G_g=1.081, 0  H=0  P_pot=236.6  R=0  b_bar=449.5
+[DayDecomp]   y4 d15 fase2: 120,340.29  (optimal, 3s)
+[DayDecomp]   y4 d105 fase2: 131,639.86  (optimal, 3s)
+[DayDecomp]   y4 d196 fase2: 139,783.43  (optimal, 3s)
+[DayDecomp]   y4 d288 fase2: 128,415.86  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 520,179.45
+[DayDecomp] año 4: listo en 20s
+WARNING: Loading a SolverResults object with an 'aborted' status, but
+containing a solution
+[NestedBenders] forward y=4  TimeLimit alcanzado sin cerrar MIPGap: UB=516,316.44  LB=510,406.77  gap=1.1446%
+[NestedBenders] k=1 FORWARD  anio 4  AVISO: residuo McCormick = -5322.737455 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=1 FORWARD  anio 5 (5/10)  [UB=(sin cota aun)  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 5: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   y5 d15 fase1: 19,141.15  (optimal, 7s)
+[DayDecomp]   y5 d105 fase1: 34,519.33  (optimal, 4s)
+[DayDecomp]   y5 d196 fase1: 42,058.43  (optimal, 5s)
+[DayDecomp]   y5 d288 fase1: 27,125.63  (optimal, 4s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 7s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.081, 0  H=0  P_pot=234.6  R=0  b_bar=424.4
+[DayDecomp]   y5 d15 fase2: 23,931.18  (optimal, 2s)
+[DayDecomp]   y5 d105 fase2: 34,837.26  (optimal, 2s)
+[DayDecomp]   y5 d196 fase2: 42,058.43  (optimal, 2s)
+[DayDecomp]   y5 d288 fase2: 31,915.66  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 132,742.53
+[DayDecomp] año 5: listo en 22s
+WARNING: Loading a SolverResults object with an 'aborted' status, but
+containing a solution
+[NestedBenders] forward y=5  TimeLimit alcanzado sin cerrar MIPGap: UB=129,879.63  LB=125,003.32  gap=3.7545%
+[NestedBenders] k=1 FORWARD  anio 5  AVISO: residuo McCormick = -12957.399072 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=1 FORWARD  anio 6 (6/10)  [UB=(sin cota aun)  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 6: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   y6 d15 fase1: 17,755.00  (optimal, 8s)
+[DayDecomp]   y6 d105 fase1: 32,319.25  (optimal, 3s)
+[DayDecomp]   y6 d196 fase1: 39,346.81  (optimal, 4s)
+[DayDecomp]   y6 d288 fase1: 25,149.42  (optimal, 7s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 8s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.081, 0  H=0  P_pot=239.6  R=0  b_bar=398.1
+[DayDecomp]   y6 d15 fase2: 22,284.05  (optimal, 2s)
+[DayDecomp]   y6 d105 fase2: 32,367.27  (optimal, 2s)
+[DayDecomp]   y6 d196 fase2: 39,346.81  (optimal, 3s)
+[DayDecomp]   y6 d288 fase2: 29,678.47  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 3s -> incumbente 877,167.41
+[DayDecomp] año 6: listo en 24s
+[NestedBenders] k=1 FORWARD  anio 7 (7/10)  [UB=(sin cota aun)  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 7: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   y7 d15 fase1: 16,166.68  (optimal, 8s)
+[DayDecomp]   y7 d105 fase1: 29,729.35  (optimal, 3s)
+[DayDecomp]   y7 d196 fase1: 35,887.52  (optimal, 4s)
+[DayDecomp]   y7 d288 fase1: 23,267.06  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 8s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.081, 0  H=0  P_pot=224.8  R=0  b_bar=458.4
+[DayDecomp]   y7 d15 fase2: 20,102.35  (optimal, 3s)
+[DayDecomp]   y7 d105 fase2: 29,729.35  (optimal, 3s)
+[DayDecomp]   y7 d196 fase2: 36,038.39  (optimal, 3s)
+[DayDecomp]   y7 d288 fase2: 27,202.74  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 113,072.83
+[DayDecomp] año 7: listo en 23s
+WARNING: Loading a SolverResults object with an 'aborted' status, but
+containing a solution
+[NestedBenders] forward y=7  TimeLimit alcanzado sin cerrar MIPGap: UB=110,698.05  LB=106,918.39  gap=3.4144%
+[NestedBenders] k=1 FORWARD  anio 7  AVISO: residuo McCormick = -3366.024676 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=1 FORWARD  anio 8 (8/10)  [UB=(sin cota aun)  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 8: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   y8 d15 fase1: 6,893.60  (optimal, 9s)
+[DayDecomp]   y8 d105 fase1: 17,089.75  (optimal, 2s)
+[DayDecomp]   y8 d196 fase1: 22,808.42  (optimal, 2s)
+[DayDecomp]   y8 d288 fase1: 14,623.95  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 9s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.081, 0  H=0  P_pot=0  R=0  b_bar=433.6
+[DayDecomp]   y8 d15 fase2: 6,893.60  (optimal, 2s)
+[DayDecomp]   y8 d105 fase2: 17,089.75  (optimal, 2s)
+[DayDecomp]   y8 d196 fase2: 22,808.42  (optimal, 3s)
+[DayDecomp]   y8 d288 fase2: 14,623.95  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 61,415.72
+[DayDecomp] año 8: listo en 24s
+[NestedBenders] k=1 FORWARD  anio 8  AVISO: residuo McCormick = -7754.544327 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=1 FORWARD  anio 9 (9/10)  [UB=(sin cota aun)  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 9: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   y9 d15 fase1: 439.49  (optimal, 3s)
+[DayDecomp]   y9 d105 fase1: 3,395.11  (optimal, 3s)
+[DayDecomp]   y9 d196 fase1: 8,697.99  (optimal, 3s)
+[DayDecomp]   y9 d288 fase1: 1,103.73  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.081, 0  H=0  P_pot=0  R=0  b_bar=413.2
+[DayDecomp]   y9 d15 fase2: 439.49  (optimal, 3s)
+[DayDecomp]   y9 d105 fase2: 3,395.11  (optimal, 3s)
+[DayDecomp]   y9 d196 fase2: 8,697.99  (optimal, 3s)
+[DayDecomp]   y9 d288 fase2: 1,103.73  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 13,636.33
+[DayDecomp] año 9: listo en 18s
+[NestedBenders] k=1 FORWARD  anio 9  AVISO: residuo McCormick = -3224.041736 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=1 FORWARD  anio 10 (10/10)  [UB=(sin cota aun)  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 10: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   y10 d15 fase1: 406.94  (optimal, 2s)
+[DayDecomp]   y10 d105 fase1: 406.94  (optimal, 2s)
+[DayDecomp]   y10 d196 fase1: 2,378.14  (optimal, 3s)
+[DayDecomp]   y10 d288 fase1: 406.94  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.081, 0  H=0  P_pot=0  R=0  b_bar=402.6
+[DayDecomp]   y10 d15 fase2: 406.94  (optimal, 3s)
+[DayDecomp]   y10 d105 fase2: 406.94  (optimal, 3s)
+[DayDecomp]   y10 d196 fase2: 2,378.14  (optimal, 3s)
+[DayDecomp]   y10 d288 fase2: 406.94  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 3,598.96
+[DayDecomp] año 10: listo en 18s
+[NestedBenders] k=1 FORWARD  anio 10  AVISO: residuo McCormick = -838.645046 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=1 pulido de la solucion: 2,793,572.87 -> 2,740,052.52 (1.92% menos, 55s)
+[Estabilizacion] k=1: paso SERIO (costo 2,740,052.52 vs mejor nan, caja activa) -- re-centra en esta trayectoria
+[NestedBenders] k=1: incumbente 2,740,052.52 y 0 cortes respaldados en output/Resultados_finales_tesis/Mina_modelo/casos_finales_v4/Produccion_base/zona_centro/05C/P_red_gen_bat/benders\incumbente_respaldo.pkl
+[NestedBenders] k=1 BACKWARD anio 10  [UB=2,740,052.52  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 9)...
+[NestedBenders] k=1 BACKWARD anio 10  [UB=2,740,052.52  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=1 BACKWARD anio 10  Phi^LP=3,575.20 -> Phi^LR=3,577.86 (+2.66)
+[NestedBenders] k=1 BACKWARD anio 9  [UB=2,740,052.52  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 8)...
+[NestedBenders] k=1 BACKWARD anio 9  [UB=2,740,052.52  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=1 BACKWARD anio 9  Phi^LP=17,076.48 -> Phi^LR=17,093.70 (+17.22)
+[NestedBenders] k=1 BACKWARD anio 8  [UB=2,740,052.52  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 7)...
+[NestedBenders] k=1 BACKWARD anio 8  [UB=2,740,052.52  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=1 BACKWARD anio 8  Phi^LP=77,111.94 -> Phi^LR=77,280.87 (+168.94)
+[NestedBenders] k=1 BACKWARD anio 7  [UB=2,740,052.52  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 6)...
+[NestedBenders] k=1 BACKWARD anio 7  [UB=2,740,052.52  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=1 lagrangeano y=7  TimeLimit alcanzado sin cerrar MIPGap: UB=259,337.89  LB=182,485.61  gap=29.6340%
+[NestedBenders] k=1 BACKWARD anio 7  Phi^LP=181,178.94 -> Phi^LR=182,485.61 (+1,306.66)
+[NestedBenders] k=1 BACKWARD anio 6  [UB=2,740,052.52  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 5)...
+[NestedBenders] k=1 BACKWARD anio 6  [UB=2,740,052.52  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=1 lagrangeano y=6  TimeLimit alcanzado sin cerrar MIPGap: UB=458,128.08  LB=375,239.99  gap=18.0928%
+[NestedBenders] k=1 BACKWARD anio 6  Phi^LP=373,643.50 -> Phi^LR=375,239.99 (+1,596.49)
+[NestedBenders] k=1 BACKWARD anio 5  [UB=2,740,052.52  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 4)...
+[NestedBenders] k=1 BACKWARD anio 5  [UB=2,740,052.52  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=1 lagrangeano y=5  TimeLimit alcanzado sin cerrar MIPGap: UB=588,026.73  LB=498,353.71  gap=15.2498%
+[NestedBenders] k=1 BACKWARD anio 5  Phi^LP=496,803.04 -> Phi^LR=498,353.71 (+1,550.67)
+[NestedBenders] k=1 BACKWARD anio 4  [UB=2,740,052.52  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 3)...
+[NestedBenders] k=1 BACKWARD anio 4  [UB=2,740,052.52  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=1 lagrangeano y=4  TimeLimit alcanzado sin cerrar MIPGap: UB=1,099,065.86  LB=1,006,637.11  gap=8.4098%
+[NestedBenders] k=1 BACKWARD anio 4  Phi^LP=1,004,132.51 -> Phi^LR=1,006,637.11 (+2,504.59)
+[NestedBenders] k=1 BACKWARD anio 3  [UB=2,740,052.52  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 2)...
+[NestedBenders] k=1 BACKWARD anio 3  [UB=2,740,052.52  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=1 BACKWARD anio 3  Phi^LP=1,096,833.12 -> Phi^LR=1,098,067.80 (+1,234.68)
+[NestedBenders] k=1 BACKWARD anio 2  [UB=2,740,052.52  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 1)...
+[NestedBenders] k=1 BACKWARD anio 2  [UB=2,740,052.52  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=1 BACKWARD anio 2  Phi^LP=1,120,766.93 -> Phi^LR=1,120,972.62 (+205.69)
+[NestedBenders] k=1 BACKWARD anio 1  [UB=2,740,052.52  LB=2,703,388.23]  relajando LP (cota inferior LB)...
+[NestedBenders] k=1 BACKWARD anio 1  [UB=2,740,052.52  LB=2,703,388.23]  MILP con los cortes actualizados (cota inferior)...
+[NestedBenders] k=1 cota del backward = 970,485.31  (no supera LB=2,703,388.23)
+[NestedBenders] k=1  UB=2740052.5197  LB=2703388.2266  gap=1.3381%  tiempo_iteracion=2142.8s
+[NestedBenders] k=1: incumbente 2,740,052.52 y 9 cortes respaldados en output/Resultados_finales_tesis/Mina_modelo/casos_finales_v4/Produccion_base/zona_centro/05C/P_red_gen_bat/benders\incumbente_respaldo.pkl
+[Estabilizacion] k=2: caja +-1 en enteras, +-max(25%, 1) en continuas
+[NestedBenders] k=2 FORWARD  anio 1 (1/10)  [UB=2,740,052.52  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 1: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y1 d15 fase1: 219,109.60  (optimal, 2s)
+[DayDecomp]   y1 d105 fase1: 216,741.77  (optimal, 3s)
+[DayDecomp]   y1 d196 fase1: 216,494.64  (optimal, 3s)
+[DayDecomp]   y1 d288 fase1: 216,585.53  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=1  Delta_N_chargers=1  n_ssee_k=1  P_max_k=500  G_g=0.08129, 0  H=0  P_pot=0  R=0  b_bar=482
+[DayDecomp]   y1 d15 fase2: 219,109.60  (optimal, 2s)
+[DayDecomp]   y1 d105 fase2: 216,705.41  (optimal, 2s)
+[DayDecomp]   y1 d196 fase2: 216,494.58  (optimal, 3s)
+[DayDecomp]   y1 d288 fase2: 216,553.98  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,949 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 1,032,514.21
+[DayDecomp] año 1: listo en 19s
+[NestedBenders] k=2 FORWARD  anio 2 (2/10)  [UB=2,740,052.52  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 2: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y2 d15 fase1: 1,233.28  (optimal, 3s)
+[DayDecomp]   y2 d105 fase1: 9,069.46  (optimal, 3s)
+[DayDecomp]   y2 d196 fase1: 16,455.58  (optimal, 3s)
+[DayDecomp]   y2 d288 fase1: 5,899.61  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=1  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=0.8782, 0  H=1  P_pot=0  R=0  b_bar=477.6
+[DayDecomp]   y2 d15 fase2: 1,233.28  (optimal, 3s)
+[DayDecomp]   y2 d105 fase2: 9,069.46  (optimal, 3s)
+[DayDecomp]   y2 d196 fase2: 16,455.58  (optimal, 3s)
+[DayDecomp]   y2 d288 fase2: 5,899.61  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 153,945.00
+[DayDecomp] año 2: listo en 18s
+[NestedBenders] k=2 FORWARD  anio 2  AVISO: residuo McCormick = -173.072279 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=2 FORWARD  anio 3 (3/10)  [UB=2,740,052.52  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 3: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y3 d15 fase1: 12,470.54  (optimal, 2s)
+[DayDecomp]   y3 d105 fase1: 26,143.01  (optimal, 2s)
+[DayDecomp]   y3 d196 fase1: 32,973.89  (optimal, 2s)
+[DayDecomp]   y3 d288 fase1: 23,186.72  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=1  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=0.8782, 0  H=1  P_pot=0  R=0  b_bar=468.4
+[DayDecomp]   y3 d15 fase2: 12,470.54  (optimal, 2s)
+[DayDecomp]   y3 d105 fase2: 26,143.01  (optimal, 2s)
+[DayDecomp]   y3 d196 fase2: 32,973.89  (optimal, 3s)
+[DayDecomp]   y3 d288 fase2: 23,186.72  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 3s -> incumbente 268,783.26
+[DayDecomp] año 3: listo en 19s
+[NestedBenders] k=2 FORWARD  anio 3  AVISO: residuo McCormick = -1208.942865 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=2 FORWARD  anio 4 (4/10)  [UB=2,740,052.52  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 4: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y4 d15 fase1: 116,513.75  (optimal, 2s)
+[DayDecomp]   y4 d105 fase1: 129,165.93  (optimal, 2s)
+[DayDecomp]   y4 d196 fase1: 135,496.84  (optimal, 3s)
+[DayDecomp]   y4 d288 fase1: 126,427.13  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=1  n_ssee_k=1  P_max_k=500  G_g=0.8782, 0  H=1  P_pot=0  R=0  b_bar=450.1
+[DayDecomp]   y4 d15 fase2: 116,513.75  (optimal, 2s)
+[DayDecomp]   y4 d105 fase2: 129,165.93  (optimal, 2s)
+[DayDecomp]   y4 d196 fase2: 135,496.84  (optimal, 2s)
+[DayDecomp]   y4 d288 fase2: 126,427.13  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 507,603.65
+[DayDecomp] año 4: listo en 19s
+[NestedBenders] k=2 FORWARD  anio 4  AVISO: residuo McCormick = -5169.774265 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=2 FORWARD  anio 5 (5/10)  [UB=2,740,052.52  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 5: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y5 d15 fase1: 20,916.81  (optimal, 3s)
+[DayDecomp]   y5 d105 fase1: 32,635.97  (optimal, 3s)
+[DayDecomp]   y5 d196 fase1: 38,496.53  (optimal, 3s)
+[DayDecomp]   y5 d288 fase1: 30,112.21  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=0.8782, 0  H=1  P_pot=0  R=0  b_bar=425
+[DayDecomp]   y5 d15 fase2: 20,916.81  (optimal, 2s)
+[DayDecomp]   y5 d105 fase2: 32,635.97  (optimal, 2s)
+[DayDecomp]   y5 d196 fase2: 38,496.53  (optimal, 2s)
+[DayDecomp]   y5 d288 fase2: 30,112.21  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 122,161.52
+[DayDecomp] año 5: listo en 19s
+[NestedBenders] k=2 FORWARD  anio 5  AVISO: residuo McCormick = -12716.447154 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=2 FORWARD  anio 6 (6/10)  [UB=2,740,052.52  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 6: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y6 d15 fase1: 19,369.99  (optimal, 3s)
+[DayDecomp]   y6 d105 fase1: 30,230.08  (optimal, 3s)
+[DayDecomp]   y6 d196 fase1: 35,646.45  (optimal, 3s)
+[DayDecomp]   y6 d288 fase1: 27,888.44  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=0.8782, 0  H=1  P_pot=0  R=0  b_bar=398.8
+[DayDecomp]   y6 d15 fase2: 19,369.99  (optimal, 3s)
+[DayDecomp]   y6 d105 fase2: 30,230.08  (optimal, 3s)
+[DayDecomp]   y6 d196 fase2: 35,646.45  (optimal, 3s)
+[DayDecomp]   y6 d288 fase2: 27,888.44  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 866,817.84
+[DayDecomp] año 6: listo en 19s
+[NestedBenders] k=2 FORWARD  anio 7 (7/10)  [UB=2,740,052.52  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 7: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y7 d15 fase1: 17,964.98  (optimal, 3s)
+[DayDecomp]   y7 d105 fase1: 27,990.16  (optimal, 3s)
+[DayDecomp]   y7 d196 fase1: 33,009.63  (optimal, 3s)
+[DayDecomp]   y7 d288 fase1: 25,816.37  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=0.8782, 0  H=1  P_pot=0  R=0  b_bar=458.4
+[DayDecomp]   y7 d15 fase2: 17,964.98  (optimal, 2s)
+[DayDecomp]   y7 d105 fase2: 27,990.16  (optimal, 2s)
+[DayDecomp]   y7 d196 fase2: 33,009.63  (optimal, 2s)
+[DayDecomp]   y7 d288 fase2: 25,816.37  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 104,781.15
+[DayDecomp] año 7: listo en 18s
+[NestedBenders] k=2 FORWARD  anio 7  AVISO: residuo McCormick = -3366.024676 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=2 FORWARD  anio 8 (8/10)  [UB=2,740,052.52  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 8: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y8 d15 fase1: 9,733.88  (optimal, 2s)
+[DayDecomp]   y8 d105 fase1: 19,066.73  (optimal, 3s)
+[DayDecomp]   y8 d196 fase1: 23,796.31  (optimal, 3s)
+[DayDecomp]   y8 d288 fase1: 17,055.06  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=0.8782, 0  H=1  P_pot=0  R=0  b_bar=433.6
+[DayDecomp]   y8 d15 fase2: 9,733.88  (optimal, 2s)
+[DayDecomp]   y8 d105 fase2: 19,066.73  (optimal, 2s)
+[DayDecomp]   y8 d196 fase2: 23,796.31  (optimal, 2s)
+[DayDecomp]   y8 d288 fase2: 17,055.06  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 3s -> incumbente 69,651.99
+[DayDecomp] año 8: listo en 19s
+[NestedBenders] k=2 FORWARD  anio 8  AVISO: residuo McCormick = -7754.544327 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=2 FORWARD  anio 9 (9/10)  [UB=2,740,052.52  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 9: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y9 d15 fase1: 719.61  (optimal, 3s)
+[DayDecomp]   y9 d105 fase1: 5,306.05  (optimal, 3s)
+[DayDecomp]   y9 d196 fase1: 9,612.71  (optimal, 3s)
+[DayDecomp]   y9 d288 fase1: 3,445.13  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=0.8782, 0  H=1  P_pot=0  R=0  b_bar=413.2
+[DayDecomp]   y9 d15 fase2: 719.61  (optimal, 3s)
+[DayDecomp]   y9 d105 fase2: 5,306.05  (optimal, 3s)
+[DayDecomp]   y9 d196 fase2: 9,612.71  (optimal, 3s)
+[DayDecomp]   y9 d288 fase2: 3,445.13  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 19,083.49
+[DayDecomp] año 9: listo en 19s
+[NestedBenders] k=2 FORWARD  anio 9  AVISO: residuo McCormick = -3224.041736 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=2 FORWARD  anio 10 (10/10)  [UB=2,740,052.52  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 10: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y10 d15 fase1: 666.30  (optimal, 3s)
+[DayDecomp]   y10 d105 fase1: 666.30  (optimal, 3s)
+[DayDecomp]   y10 d196 fase1: 3,225.10  (optimal, 3s)
+[DayDecomp]   y10 d288 fase1: 666.30  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=0.8782, 0  H=1  P_pot=0  R=0  b_bar=402.6
+[DayDecomp]   y10 d15 fase2: 666.30  (optimal, 2s)
+[DayDecomp]   y10 d105 fase2: 666.30  (optimal, 2s)
+[DayDecomp]   y10 d196 fase2: 3,225.10  (optimal, 3s)
+[DayDecomp]   y10 d288 fase2: 666.30  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 3s -> incumbente 5,224.02
+[DayDecomp] año 10: listo en 19s
+[NestedBenders] k=2 FORWARD  anio 10  AVISO: residuo McCormick = -838.645046 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=2 pulido de la solucion: 2,854,257.66 -> 2,740,023.90 (4.00% menos, 54s)
+[Estabilizacion] k=2: paso SERIO (costo 2,740,023.90 vs mejor 2,740,052.52, caja activa) -- re-centra en esta trayectoria
+[NestedBenders] k=2: incumbente 2,740,023.90 y 9 cortes respaldados en output/Resultados_finales_tesis/Mina_modelo/casos_finales_v4/Produccion_base/zona_centro/05C/P_red_gen_bat/benders\incumbente_respaldo.pkl
+[NestedBenders] k=2 BACKWARD anio 10  [UB=2,740,023.90  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 9)...
+[NestedBenders] k=2 BACKWARD anio 10  [UB=2,740,023.90  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=2 BACKWARD anio 10  Phi^LP=5,200.26 -> Phi^LR=5,202.92 (+2.66)
+[NestedBenders] k=2 BACKWARD anio 9  [UB=2,740,023.90  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 8)...
+[NestedBenders] k=2 BACKWARD anio 9  [UB=2,740,023.90  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=2 BACKWARD anio 9  Phi^LP=24,148.70 -> Phi^LR=24,165.92 (+17.22)
+[NestedBenders] k=2 BACKWARD anio 8  [UB=2,740,023.90  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 7)...
+[NestedBenders] k=2 BACKWARD anio 8  [UB=2,740,023.90  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=2 BACKWARD anio 8  Phi^LP=93,530.22 -> Phi^LR=93,579.80 (+49.58)
+[NestedBenders] k=2 BACKWARD anio 7  [UB=2,740,023.90  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 6)...
+[NestedBenders] k=2 BACKWARD anio 7  [UB=2,740,023.90  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=2 BACKWARD anio 7  Phi^LP=198,203.30 -> Phi^LR=198,299.13 (+95.83)
+[NestedBenders] k=2 BACKWARD anio 6  [UB=2,740,023.90  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 5)...
+[NestedBenders] k=2 BACKWARD anio 6  [UB=2,740,023.90  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=2 BACKWARD anio 6  Phi^LP=384,381.08 -> Phi^LR=384,580.65 (+199.57)
+[NestedBenders] k=2 BACKWARD anio 5  [UB=2,740,023.90  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 4)...
+[NestedBenders] k=2 BACKWARD anio 5  [UB=2,740,023.90  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=2 BACKWARD anio 5  Phi^LP=506,523.03 -> Phi^LR=506,718.27 (+195.24)
+[NestedBenders] k=2 BACKWARD anio 4  [UB=2,740,023.90  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 3)...
+[NestedBenders] k=2 BACKWARD anio 4  [UB=2,740,023.90  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=2 BACKWARD anio 4  Phi^LP=939,839.01 -> Phi^LR=1,005,700.96 (+65,861.95)
+[NestedBenders] k=2 BACKWARD anio 3  [UB=2,740,023.90  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 2)...
+[NestedBenders] k=2 BACKWARD anio 3  [UB=2,740,023.90  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=2 BACKWARD anio 3  Phi^LP=1,100,311.57 -> Phi^LR=1,100,469.60 (+158.03)
+[NestedBenders] k=2 BACKWARD anio 2  [UB=2,740,023.90  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 1)...
+[NestedBenders] k=2 BACKWARD anio 2  [UB=2,740,023.90  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=2 BACKWARD anio 2  Phi^LP=1,132,346.94 -> Phi^LR=1,132,402.83 (+55.89)
+[NestedBenders] k=2 BACKWARD anio 1  [UB=2,740,023.90  LB=2,703,388.23]  relajando LP (cota inferior LB)...
+[NestedBenders] k=2 BACKWARD anio 1  [UB=2,740,023.90  LB=2,703,388.23]  MILP con los cortes actualizados (cota inferior)...
+[NestedBenders] k=2 cota del backward = 1,378,952.31  (no supera LB=2,703,388.23)
+[NestedBenders] k=2  UB=2740023.8995  LB=2703388.2266  gap=1.3371%  tiempo_iteracion=511.8s
+[NestedBenders] k=2: incumbente 2,740,023.90 y 18 cortes respaldados en output/Resultados_finales_tesis/Mina_modelo/casos_finales_v4/Produccion_base/zona_centro/05C/P_red_gen_bat/benders\incumbente_respaldo.pkl
+[Estabilizacion] k=3: caja +-1 en enteras, +-max(25%, 1) en continuas
+[NestedBenders] k=3 FORWARD  anio 1 (1/10)  [UB=2,740,023.90  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 1: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y1 d15 fase1: 214,241.46  (optimal, 2s)
+[DayDecomp]   y1 d105 fase1: 216,493.86  (optimal, 3s)
+[DayDecomp]   y1 d196 fase1: 214,598.54  (optimal, 3s)
+[DayDecomp]   y1 d288 fase1: 214,386.18  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=1  Delta_N_chargers=1  n_ssee_k=1  P_max_k=500  G_g=0, 0  H=0  P_pot=70.27  R=0  b_bar=482
+[DayDecomp]   y1 d15 fase2: 216,193.44  (optimal, 2s)
+[DayDecomp]   y1 d105 fase2: 216,493.86  (optimal, 2s)
+[DayDecomp]   y1 d196 fase2: 216,550.53  (optimal, 3s)
+[DayDecomp]   y1 d288 fase2: 216,338.17  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,949 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 1,875,083.90
+[DayDecomp] año 1: listo en 19s
+[NestedBenders] k=3 FORWARD  anio 2 (2/10)  [UB=2,740,023.90  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 2: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y2 d15 fase1: 1,382.09  (optimal, 3s)
+[DayDecomp]   y2 d105 fase1: 2,935.09  (optimal, 3s)
+[DayDecomp]   y2 d196 fase1: 11,250.34  (optimal, 3s)
+[DayDecomp]   y2 d288 fase1: 1,382.09  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=1  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.878, 0  H=0.1187  P_pot=0  R=0  b_bar=477.7
+[DayDecomp]   y2 d15 fase2: 1,382.09  (optimal, 2s)
+[DayDecomp]   y2 d105 fase2: 2,935.09  (optimal, 2s)
+[DayDecomp]   y2 d196 fase2: 11,250.34  (optimal, 2s)
+[DayDecomp]   y2 d288 fase2: 1,382.09  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 819,461.03
+[DayDecomp] año 2: listo en 18s
+[NestedBenders] k=3 FORWARD  anio 2  AVISO: residuo McCormick = -168.121410 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=3 FORWARD  anio 3 (3/10)  [UB=2,740,023.90  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 3: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y3 d15 fase1: 14,878.75  (optimal, 2s)
+[DayDecomp]   y3 d105 fase1: 21,142.30  (optimal, 2s)
+[DayDecomp]   y3 d196 fase1: 28,822.96  (optimal, 2s)
+[DayDecomp]   y3 d288 fase1: 17,075.98  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=1  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.878, 0  H=0.1187  P_pot=30.22  R=0  b_bar=468.5
+[DayDecomp]   y3 d15 fase2: 15,598.35  (optimal, 2s)
+[DayDecomp]   y3 d105 fase2: 21,142.30  (optimal, 2s)
+[DayDecomp]   y3 d196 fase2: 28,873.82  (optimal, 2s)
+[DayDecomp]   y3 d288 fase2: 17,795.57  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 838,462.58
+[DayDecomp] año 3: listo en 19s
+[NestedBenders] k=3 FORWARD  anio 3  AVISO: residuo McCormick = -1194.525230 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=3 FORWARD  anio 4 (4/10)  [UB=2,740,023.90  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 4: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y4 d15 fase1: 111,200.09  (optimal, 2s)
+[DayDecomp]   y4 d105 fase1: 125,211.52  (optimal, 3s)
+[DayDecomp]   y4 d196 fase1: 135,132.12  (optimal, 3s)
+[DayDecomp]   y4 d288 fase1: 115,737.75  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=1  n_ssee_k=1  P_max_k=500  G_g=1.878, 0  H=0.1187  P_pot=173.7  R=0  b_bar=450.2
+[DayDecomp]   y4 d15 fase2: 115,029.80  (optimal, 3s)
+[DayDecomp]   y4 d105 fase2: 125,211.52  (optimal, 3s)
+[DayDecomp]   y4 d196 fase2: 135,170.97  (optimal, 3s)
+[DayDecomp]   y4 d288 fase2: 119,567.46  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 789,374.39
+[DayDecomp] año 4: listo en 19s
+WARNING: Loading a SolverResults object with an 'aborted' status, but
+containing a solution
+[NestedBenders] forward y=4  TimeLimit alcanzado sin cerrar MIPGap: UB=787,001.77  LB=778,297.66  gap=1.1060%
+[NestedBenders] k=3 FORWARD  anio 4  AVISO: residuo McCormick = -5143.499865 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=3 FORWARD  anio 5 (5/10)  [UB=2,740,023.90  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 5: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y5 d15 fase1: 14,420.48  (optimal, 13s)
+[DayDecomp]   y5 d105 fase1: 28,023.10  (optimal, 6s)
+[DayDecomp]   y5 d196 fase1: 37,825.54  (optimal, 3s)
+[DayDecomp]   y5 d288 fase1: 19,497.23  (optimal, 8s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 13s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.878, 0  H=0.1187  P_pot=169.3  R=0  b_bar=425.2
+[DayDecomp]   y5 d15 fase2: 17,877.77  (optimal, 3s)
+[DayDecomp]   y5 d105 fase2: 28,116.39  (optimal, 3s)
+[DayDecomp]   y5 d196 fase2: 37,825.54  (optimal, 3s)
+[DayDecomp]   y5 d288 fase2: 22,954.52  (optimal, 4s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 4s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 331,075.86
+[DayDecomp] año 5: listo en 29s
+WARNING: Loading a SolverResults object with an 'aborted' status, but
+containing a solution
+[NestedBenders] forward y=5  TimeLimit alcanzado sin cerrar MIPGap: UB=330,436.34  LB=325,280.07  gap=1.5604%
+[NestedBenders] k=3 FORWARD  anio 5  AVISO: residuo McCormick = -12667.389206 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=3 FORWARD  anio 6 (6/10)  [UB=2,740,023.90  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 6: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y6 d15 fase1: 13,671.31  (optimal, 16s)
+[DayDecomp]   y6 d105 fase1: 26,150.78  (optimal, 9s)
+[DayDecomp]   y6 d196 fase1: 35,546.93  (optimal, 9s)
+[DayDecomp]   y6 d288 fase1: 17,898.97  (optimal, 14s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 16s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.878, 0  H=0.1187  P_pot=186  R=0  b_bar=398.9
+[DayDecomp]   y6 d15 fase2: 17,187.97  (optimal, 2s)
+[DayDecomp]   y6 d105 fase2: 26,454.64  (optimal, 2s)
+[DayDecomp]   y6 d196 fase2: 35,546.93  (optimal, 3s)
+[DayDecomp]   y6 d288 fase2: 21,415.62  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 3s -> incumbente 940,558.08
+[DayDecomp] año 6: listo en 33s
+[NestedBenders] k=3 FORWARD  anio 7 (7/10)  [UB=2,740,023.90  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 7: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y7 d15 fase1: 11,957.24  (optimal, 46s)
+[DayDecomp]   y7 d105 fase1: 23,951.31  (optimal, 6s)
+[DayDecomp]   y7 d196 fase1: 32,347.96  (optimal, 3s)
+[DayDecomp]   y7 d288 fase1: 16,429.42  (optimal, 19s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 46s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.878, 0  H=0.1187  P_pot=170.2  R=0  b_bar=458.4
+[DayDecomp]   y7 d15 fase2: 14,936.41  (optimal, 2s)
+[DayDecomp]   y7 d105 fase2: 23,951.31  (optimal, 2s)
+[DayDecomp]   y7 d196 fase2: 32,678.54  (optimal, 3s)
+[DayDecomp]   y7 d288 fase2: 19,408.60  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 119,131.63
+[DayDecomp] año 7: listo en 62s
+WARNING: Loading a SolverResults object with an 'aborted' status, but
+containing a solution
+[NestedBenders] forward y=7  TimeLimit alcanzado sin cerrar MIPGap: UB=118,040.21  LB=113,923.94  gap=3.4872%
+[NestedBenders] k=3 FORWARD  anio 7  AVISO: residuo McCormick = -3365.383168 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=3 FORWARD  anio 8 (8/10)  [UB=2,740,023.90  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 8: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y8 d15 fase1: 4,214.92  (optimal, 5s)
+[DayDecomp]   y8 d105 fase1: 10,965.69  (optimal, 3s)
+[DayDecomp]   y8 d196 fase1: 20,516.12  (optimal, 3s)
+[DayDecomp]   y8 d288 fase1: 7,562.75  (optimal, 7s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 7s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.878, 0  H=0.1187  P_pot=0  R=0  b_bar=433.6
+[DayDecomp]   y8 d15 fase2: 4,199.78  (optimal, 3s)
+[DayDecomp]   y8 d105 fase2: 10,959.12  (optimal, 3s)
+[DayDecomp]   y8 d196 fase2: 20,516.12  (optimal, 3s)
+[DayDecomp]   y8 d288 fase2: 7,562.75  (optimal, 4s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 4s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 43,880.31
+[DayDecomp] año 8: listo en 23s
+WARNING: Loading a SolverResults object with an 'aborted' status, but
+containing a solution
+[NestedBenders] forward y=8  TimeLimit alcanzado sin cerrar MIPGap: UB=43,563.85  LB=42,817.86  gap=1.7124%
+[NestedBenders] k=3 FORWARD  anio 8  AVISO: residuo McCormick = -7685.622516 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=3 FORWARD  anio 9 (9/10)  [UB=2,740,023.90  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 9: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y9 d15 fase1: 806.44  (optimal, 3s)
+[DayDecomp]   y9 d105 fase1: 806.44  (optimal, 3s)
+[DayDecomp]   y9 d196 fase1: 6,575.50  (optimal, 3s)
+[DayDecomp]   y9 d288 fase1: 806.44  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.878, 0  H=0.1187  P_pot=0  R=0  b_bar=413.2
+[DayDecomp]   y9 d15 fase2: 806.44  (optimal, 3s)
+[DayDecomp]   y9 d105 fase2: 806.44  (optimal, 3s)
+[DayDecomp]   y9 d196 fase2: 6,575.50  (optimal, 3s)
+[DayDecomp]   y9 d288 fase2: 806.44  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 2s -> incumbente 11,626.68
+[DayDecomp] año 9: listo en 19s
+[NestedBenders] k=3 FORWARD  anio 9  AVISO: residuo McCormick = -3102.682486 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=3 FORWARD  anio 10 (10/10)  [UB=2,740,023.90  LB=2,703,388.23]  resolviendo MILP...
+[DayDecomp] año 10: MIP start por dias (fase 1 libre, max, fase 2 fija, pulido)...
+[DayDecomp]   fase 1 con MIP start del incumbente (d15: 10,083, d105: 10,083, d196: 10,083, d288: 10,083 enteras)
+[DayDecomp]   y10 d15 fase1: 746.70  (optimal, 2s)
+[DayDecomp]   y10 d105 fase1: 746.70  (optimal, 2s)
+[DayDecomp]   y10 d196 fase1: 746.70  (optimal, 2s)
+[DayDecomp]   y10 d288 fase1: 746.70  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   agregado (max entre dias): N_chargers=2  Delta_N_chargers=0  n_ssee_k=1  P_max_k=500  G_g=1.878, 0  H=0.1187  P_pot=0  R=0  b_bar=402.6
+[DayDecomp]   y10 d15 fase2: 746.70  (optimal, 2s)
+[DayDecomp]   y10 d105 fase2: 746.70  (optimal, 2s)
+[DayDecomp]   y10 d196 fase2: 746.70  (optimal, 2s)
+[DayDecomp]   y10 d288 fase2: 746.70  (optimal, 3s)
+[DayDecomp]   4 dias en paralelo (4 x 8 hilos): 3s
+[DayDecomp]   pulido sobre el bloque anual: 79,951 valores, 40,323 enteras fijas, LP optimo en 3s -> incumbente 2,986.80
+[DayDecomp] año 10: listo en 19s
+[NestedBenders] k=3 FORWARD  anio 10  AVISO: residuo McCormick = -834.785384 (N_ciclos*b_bar - S/n_elhd) -- revisar sec. 3.4/3.5 del documento si es grande frente a S/n_elhd.
+[NestedBenders] k=3 pulido de la solucion: 2,767,517.34 -> 2,728,854.53 (1.40% menos, 54s)
+[Estabilizacion] k=3: paso SERIO (costo 2,728,854.53 vs mejor 2,740,023.90, caja activa) -- re-centra en esta trayectoria
+[NestedBenders] k=3: incumbente 2,728,854.53 y 18 cortes respaldados en output/Resultados_finales_tesis/Mina_modelo/casos_finales_v4/Produccion_base/zona_centro/05C/P_red_gen_bat/benders\incumbente_respaldo.pkl
+[NestedBenders] k=3 BACKWARD anio 10  [UB=2,728,854.53  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 9)...
+[NestedBenders] k=3 BACKWARD anio 10  [UB=2,728,854.53  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=3 BACKWARD anio 9  [UB=2,728,854.53  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 8)...
+[NestedBenders] k=3 BACKWARD anio 9  [UB=2,728,854.53  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=3 BACKWARD anio 9  Phi^LP=11,935.70 -> Phi^LR=11,941.44 (+5.74)
+[NestedBenders] k=3 BACKWARD anio 8  [UB=2,728,854.53  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 7)...
+[NestedBenders] k=3 BACKWARD anio 8  [UB=2,728,854.53  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=3 lagrangeano y=8  TimeLimit alcanzado sin cerrar MIPGap: UB=54,694.27  LB=53,357.12  gap=2.4448%
+[NestedBenders] k=3 BACKWARD anio 8  Phi^LP=52,676.27 -> Phi^LR=53,357.12 (+680.85)
+[NestedBenders] k=3 BACKWARD anio 7  [UB=2,728,854.53  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 6)...
+[NestedBenders] k=3 BACKWARD anio 7  [UB=2,728,854.53  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=3 lagrangeano y=7  TimeLimit alcanzado sin cerrar MIPGap: UB=298,918.98  LB=136,484.18  gap=54.3407%
+[NestedBenders] k=3 BACKWARD anio 7  Phi^LP=134,845.71 -> Phi^LR=136,484.18 (+1,638.48)
+[NestedBenders] k=3 BACKWARD anio 6  [UB=2,728,854.53  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 5)...
+[NestedBenders] k=3 BACKWARD anio 6  [UB=2,728,854.53  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=3 lagrangeano y=6  TimeLimit alcanzado sin cerrar MIPGap: UB=395,188.11  LB=303,839.75  gap=23.1152%
+[NestedBenders] k=3 BACKWARD anio 6  Phi^LP=301,820.71 -> Phi^LR=303,839.75 (+2,019.04)
+[NestedBenders] k=3 BACKWARD anio 5  [UB=2,728,854.53  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 4)...
+[NestedBenders] k=3 BACKWARD anio 5  [UB=2,728,854.53  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=3 lagrangeano y=5  TimeLimit alcanzado sin cerrar MIPGap: UB=496,285.15  LB=402,076.15  gap=18.9828%
+[NestedBenders] k=3 BACKWARD anio 5  Phi^LP=400,065.44 -> Phi^LR=402,076.15 (+2,010.70)
+[NestedBenders] k=3 BACKWARD anio 4  [UB=2,728,854.53  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 3)...
+[NestedBenders] k=3 BACKWARD anio 4  [UB=2,728,854.53  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=3 lagrangeano y=4  TimeLimit alcanzado sin cerrar MIPGap: UB=1,014,436.77  LB=882,878.29  gap=12.9686%
+[NestedBenders] k=3 BACKWARD anio 4  Phi^LP=880,498.93 -> Phi^LR=882,878.29 (+2,379.36)
+[NestedBenders] k=3 BACKWARD anio 3  [UB=2,728,854.53  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 2)...
+[NestedBenders] k=3 BACKWARD anio 3  [UB=2,728,854.53  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=3 BACKWARD anio 3  Phi^LP=952,811.08 -> Phi^LR=956,364.69 (+3,553.61)
+[NestedBenders] k=3 BACKWARD anio 2  [UB=2,728,854.53  LB=2,703,388.23]  relajando LP y leyendo duales (corte -> anio 1)...
+[NestedBenders] k=3 BACKWARD anio 2  [UB=2,728,854.53  LB=2,703,388.23]  fortaleciendo corte (Strengthened Benders, Lara ec. (63))...
+[NestedBenders] k=3 BACKWARD anio 2  Phi^LP=972,540.10 -> Phi^LR=972,586.58 (+46.48)
+[NestedBenders] k=3 BACKWARD anio 1  [UB=2,728,854.53  LB=2,703,388.23]  relajando LP (cota inferior LB)...
+[NestedBenders] k=3 BACKWARD anio 1  [UB=2,728,854.53  LB=2,703,388.23]  MILP con los cortes actualizados (cota inferior)...
+[NestedBenders] k=3 cota del backward = 1,792,922.61  (no supera LB=2,703,388.23)
+[NestedBenders] k=3  UB=2728854.5302  LB=2703388.2266  gap=0.9332%  tiempo_iteracion=2640.8s
+[NestedBenders] k=3: incumbente 2,728,854.53 y 27 cortes respaldados en output/Resultados_finales_tesis/Mina_modelo/casos_finales_v4/Produccion_base/zona_centro/05C/P_red_gen_bat/benders\incumbente_respaldo.pkl
+[NestedBenders] presolve de capacidad, fuerza de la cota: station_1: cota 1, elegido 1 (ajustada)
+[NestedBenders] tiempo total: 5888.6s (3 iteraciones, 0 cortes de factibilidad)
+[NestedBenders] cortes fortalecidos: 26 de 27 superaron Phi^LP (promedio +3,367.61, maximo +65,861.95)
+[Estabilizacion] 3 pasos serios, 0 nulos; caja final +-1 / 25%
+NestedBenders: UB=2728854.5302  LB=2703388.2266  gap=0.9332%  iteraciones=3  tiempo_total=5888.6s
+[NestedBenders] reporte: costo recomputado = 2,767,517.34 contra UB 2,767,517.34 (desvio 0.000000); incluye 203,236.11 de apertura de estaciones
+[NestedBenders] MIP start pulido (LP con enteras fijas, 403,250 fijadas, 28s): costo 2,767,517.34 -> 2,728,854.53
+[NestedBenders] residuo del MIP start por familia (max |violacion|, 8s):
+    s_def                            2.021e-06  en 6  (1 filas > 1e-6)  <-- supera FeasibilityTol 1e-6
+    mccormick_ub2                    1.164e-10  en 7  (0 filas > 1e-6)
+    battery_soc_break_symmetry       2.984e-12  en ('LH518B_1', 'LH518B_2', 6, 15)  (0 filas > 1e-6)
+    battery_upper                    2.387e-12  en ('LH518B_1', 1, 288, 70.0)  (0 filas > 1e-6)
+    battery_lower                    1.336e-12  en ('LH518B_2', 6, 196, 20.0)  (0 filas > 1e-6)
+    power_balance                    7.754e-13  en (8, 288, 87.0)  (0 filas > 1e-6)
+    battery_soc                      5.400e-13  en ('LH518B_1', 4, 288, 31.0)  (0 filas > 1e-6)
+    bess_power_upper                 3.979e-13  en ('Bess', 3, 15, 98.0)  (0 filas > 1e-6)
+    bess_power_lower                 3.979e-13  en ('Bess', 3, 15, 61.0)  (0 filas > 1e-6)
+    gen_limit                        1.137e-13  en ('Solar_PV', 2, 15, 24.0)  (0 filas > 1e-6)
+[NestedBenders] AVISO: 0 filas no evaluadas por variables sin valor; variables sin valor por familia: {'StartAssign': 28800, 'EndAssign': 28800}
+JSONs, log y summary guardados en 'output/Resultados_finales_tesis/Mina_modelo/casos_finales_v4/Produccion_base/zona_centro/05C/P_red_gen_bat/benders'.
+[cola r1 6/8 Produccion_base/zona_centro/05C/P_red_gen_bat] 2026-10-18 23:53:25 (llevo 1.7 h, quedan 64.3 h) Benders: UB 2728854.5302  LB 2703388.2266
+[cola r1 6/8 Produccion_base/zona_centro/05C/P_red_gen_bat] 2026-10-18 23:53:25 (llevo 1.7 h, quedan 64.3 h) mejorar_ub pasada 1 (años 1-10, 600 s)
+[diag] enteras sin valor (iran a 0 en el pulido): {'StartAssign': 28800, 'EndAssign': 28800}
+[diag] respaldo output/Resultados_finales_tesis/Mina_modelo/casos_finales_v4/Produccion_base/zona_centro/05C/P_red_gen_bat/benders/incumbente_respaldo.pkl (iteracion 3, incumbente 2,728,854.53): 799,530 valores cargados, 39 sin variable en el modelo
+[BD] particion en 17s: 799,513 columnas, 610,580 filas; maestro 113 variables (50 enteras) y 140 filas; 40 bloques; 40 presupuestos; copias por bloque 6-8
+[BD] 40 subproblemas y maestro armados en 4s (4 en paralelo x 8 hilos)
+[ub] incumbente pulido 2,728,854.53 (esperado 2,728,854.53)
