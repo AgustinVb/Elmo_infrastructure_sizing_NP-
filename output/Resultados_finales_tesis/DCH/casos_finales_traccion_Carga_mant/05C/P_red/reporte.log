@@ -1,0 +1,35 @@
+== reporte intento 1 Fri Nov 13 20:46:00 HSP 2026
+[STOP] para cortar a mano conservando la solucion, cree: output/Resultados_finales_tesis/DCH/casos_finales_traccion_Carga_mant/05C/P_red/benders\STOP
+[NestedBenders] tope de tiempo: 2.00 h (hasta 2026-11-13 22:46)
+[NestedBenders] presolve de capacidad (peak): meta por anio 1:1,074  2:14,728  3:33,712  4:44,805  5:48,543  6:50,583  7:54,441  8:44,051  9:31,097  10:10,592  11:431
+[NestedBenders] presolve de capacidad: anios [7], modulos de 500 kW
+[NestedBenders] presolve capacidad  anio 7  suma: sum n_ssee_k >= 3  (dual 3.0000, primal 3.000, 103s)
+[NestedBenders] presolve capacidad  anio 7  station_1: n_ssee_k >= 1  (dual 1.0000, primal 1.000, 85s)
+[NestedBenders] presolve capacidad  anio 7  station_2: n_ssee_k >= 1  (dual 1.0000, primal 1.000, 99s)
+[NestedBenders] presolve capacidad  anio 7  station_3: n_ssee_k >= 1  (dual 1.0000, primal 1.000, 79s)
+[NestedBenders] presolve de capacidad: cotas impuestas al anio 1: station_1: >= 1 (500 kW, anio 7)  station_2: >= 1 (500 kW, anio 7)  station_3: >= 1 (500 kW, anio 7)
+[NestedBenders] presolve de capacidad: la cota agregada (3) no agrega nada sobre las cotas por nave
+[NestedBenders] presolve de capacidad: 366s
+[Estabilizacion] no hay centro de la cota operacional (falta --operational_bound o no dejo solucion): la primera iteracion va sin caja y su trayectoria sera el centro.
+[NestedBenders] incumbente inicial del respaldo output/Resultados_finales_tesis/DCH/casos_finales_traccion_Carga_mant/05C/P_red/benders/respaldo_final.pkl (iteracion 1): 4,647,378.11 -> UB, centro de la caja; 10 cortes de optimalidad y 0 de factibilidad rearmados
+[NestedBenders] presolve de capacidad, fuerza de la cota: station_1: cota 1, elegido 1 (ajustada); station_2: cota 1, elegido 1 (ajustada); station_3: cota 1, elegido 1 (ajustada)
+[NestedBenders] tiempo total: 367.5s (0 iteraciones, 0 cortes de factibilidad)
+[NestedBenders] cortes fortalecidos: NINGUNO supero Phi^LP. O los lagrangeanos se cortan por tiempo antes de levantar la cota (subir --strengthened_timelimit), o la brecha de dualidad de este modelo no deja ganar nada por esta via.
+[Estabilizacion] 0 pasos serios, 0 nulos; caja final +-1 / 25%
+NestedBenders: UB=4647378.1149  LB=4645622.3134  gap=0.0378%  iteraciones=0  tiempo_total=367.5s
+[NestedBenders] reporte: costo recomputado = 4,647,378.11 contra UB 4,647,378.11 (desvio 0.000000); incluye 609,708.33 de apertura de estaciones
+[NestedBenders] MIP start pulido (LP con enteras fijas, 1,903,841 fijadas, 428s): costo 4,647,378.11 -> 4,647,378.11
+[NestedBenders] residuo del MIP start por familia (max |violacion|, 128s):
+    s_def                            1.770e-08  en 8  (0 filas > 1e-6)
+    mccormick_ub2                    5.064e-09  en 3  (0 filas > 1e-6)
+    mccormick_ub1                    9.604e-10  en 9  (0 filas > 1e-6)
+    mccormick_energy                 2.328e-10  en 3  (0 filas > 1e-6)
+    max_power                        9.550e-12  en ('station_1', 'LH518B_2', 2, 196, 21.0)  (0 filas > 1e-6)
+    battery_upper                    2.615e-12  en ('LH518B_1', 1, 196, 7.0)  (0 filas > 1e-6)
+    battery_lower                    1.165e-12  en ('LH518B_3', 2, 196, 98.0)  (0 filas > 1e-6)
+    battery_soc_break_symmetry       3.979e-13  en ('LH518B_9', 'LH518B_10', 10, 105)  (0 filas > 1e-6)
+    battery_soc                      2.842e-13  en ('LH518B_10', 9, 15, 2.0)  (0 filas > 1e-6)
+    power_balance                    1.137e-13  en (7, 15, 85.0)  (0 filas > 1e-6)
+[NestedBenders] AVISO: 0 filas no evaluadas por variables sin valor; variables sin valor por familia: {'Z': 15824, 'StartCharge': 190080, 'EndCharge': 190080, 'StartAssign': 95040, 'EndAssign': 95040}
+JSONs, log y summary guardados en 'output/Resultados_finales_tesis/DCH/casos_finales_traccion_Carga_mant/05C/P_red/benders'.
+== consumer Fri Nov 13 21:44:38 HSP 2026
