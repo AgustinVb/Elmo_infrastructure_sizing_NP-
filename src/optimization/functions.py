@@ -1,5 +1,6 @@
 ﻿import pyomo.environ as pyo
 import math
+import os
 import pandas as pd
 import numpy as np
 import time
@@ -1242,30 +1243,11 @@ class ConstraintRules(OptRules):
         return model.P[k,i,y,d,t] <= model.Z_charge[k,i,y,d,t] * model.p_charger
 
     def min_power(self, model, k, i, y, d, t):
-        """Potencia minima mientras carga (ELMO_POT_MIN_CARGA, ver pot_min_carga).
-
-        Con f < 1: P >= f * p_charger * Z_charge en todo intervalo de carga.
-        Con f >= 1 (potencia del cargador, decision de la usuaria 2026-11-20): todo
-        intervalo de una carga va a p_charger SALVO el ultimo, que completa la
-        bateria con potencia parcial: P[t] >= p_charger * (Z[t] + Z[t+1] - 1). Con
-        la potencia fija en todos los intervalos el dia no cierra: battery_boundary
-        (B_inicio = B_fin) pide que la suma de bloques de p*dt*eta (122 kWh a 2C)
-        iguale exacto el consumo de los viajes, y el año pico de 2C no encontro
-        ninguna solucion en 25 min. El ultimo intervalo parcial es la holgura
-        continua (y el tramo final de una carga real)."""
-        f = pot_min_carga()
-        if f < 1:
-            return model.P[k,i,y,d,t] >= f * model.p_charger * model.Z_charge[k,i,y,d,t]
-        intervalos = list(self.time_series.get_time_intervals())
-        pos = intervalos.index(t)
-        if pos + 1 >= len(intervalos):
-            return pyo.Constraint.Skip          # Z_charge[tf] = 0 (min_charge_duration)
-        # float de Python: un numpy.float64 en el indice rompe el traspaso a Gurobi
-        # ("slice indices must be integers or None", 2026-11-20).
-        t_sig = float(intervalos[pos + 1])
-        if (k, i, y, d, t_sig) not in model.Z_charge:
-            return pyo.Constraint.Skip
-        return model.P[k,i,y,d,t] >= model.p_charger * (model.Z_charge[k,i,y,d,t] + model.Z_charge[k,i,y,d,t_sig] - 1)
+        """Carga forzada cerca de la tasa nominal (2026-11-19): conectado => P >= f * p_charger,
+        con f = ELMO_CARGA_MIN (p. ej. 0.9). Sin esto, OB 2C con 1 modulo de subestacion
+        cargaba a ~0,9C con la degradacion de 2C; BS carga siempre al nominal (bloque fijo).
+        Apagada por defecto (sin la variable de entorno no se registra)."""
+        return model.P[k,i,y,d,t] >= float(os.environ["ELMO_CARGA_MIN"]) * model.p_charger * model.Z_charge[k,i,y,d,t]
 
     def ssee_discreta(self, model, k):
         """La potencia de subestacion se compra en modulos de P_SSEE_STEP kW."""
@@ -1626,12 +1608,7 @@ class ConstraintRules(OptRules):
         #model.assign_state              = pyo.Constraint(model.elhd_set, model.years, model.days, model.time_intervals_set, rule=self.assign_state)
         #model.min_assign_duration       = pyo.Constraint(model.elhd_set, model.years, model.days, model.time_intervals_set, rule=self.min_assign_duration)
         model.max_power                 = pyo.Constraint(model.ZCHARGE_DAYS_TIME_INDEX, rule=self.max_power)
-        if pot_min_carga() > 0:
-            if pot_min_carga() >= 1:
-                print("[modelo] ELMO_POT_MIN_CARGA: P = p_charger en cada intervalo de carga salvo el ultimo "
-                      "de cada carga (P[t] >= p_charger * (Z[t] + Z[t+1] - 1))", flush=True)
-            else:
-                print(f"[modelo] ELMO_POT_MIN_CARGA: P >= {pot_min_carga():g} * p_charger * Z_charge", flush=True)
+        if os.environ.get("ELMO_CARGA_MIN"):
             model.min_power             = pyo.Constraint(model.ZCHARGE_DAYS_TIME_INDEX, rule=self.min_power)
         model.ssee_discreta             = pyo.Constraint(model.stations_set, rule=self.ssee_discreta)
         model.max_installed_capacity    = pyo.Constraint(model.stations_set, model.years, model.days, model.time_intervals_set, rule=self.max_installed_capacity)
