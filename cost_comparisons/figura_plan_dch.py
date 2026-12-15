@@ -27,7 +27,7 @@ DATOS = REPO / "data/Tesis_final/DCH/Bateria_482/Costo_fijo/1C/RED"
 SALIDA = REPO / "cost_comparisons/resultados_finales_dch/plan_dch_produccion_flota.png"
 PLAN_ORIGINAL = REPO / "data/DCH/160kW_2dias/time_series.xlsx"     # trae los nombres de los macrobloques
 AÑO_INICIAL = 2035
-CAMIONES = {2035: 1, 2036: 3, 2037: 8, 2038: 10, 2039: 11, 2040: 12, 2041: 13, 2042: 10,
+CAMIONES = {2035: 1, 2036: 3, 2037: 8, 2038: 10, 2039: 11, 2040: 12, 2041: 12, 2042: 10,
             2043: 8, 2044: 3, 2045: 1}
 
 AZUL, NARANJA, AGUA = "#2a78d6", "#eb6834", "#1baf7a"

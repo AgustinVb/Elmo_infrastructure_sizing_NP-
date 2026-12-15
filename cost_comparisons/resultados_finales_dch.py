@@ -40,6 +40,7 @@ OB pasa por el mismo LP con su propia carga.
         [--sin_json_plotter] [--solo_json_plotter]
 """
 import argparse
+import datetime
 import importlib.util
 import json
 import re
@@ -101,6 +102,29 @@ def año_calendario(a):
     return str(AÑO_INICIAL - 1 + int(a))
 
 
+MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
+         "octubre", "noviembre", "diciembre")
+PLAN_TS = REPO_ROOT / "data/Tesis_final/DCH/Bateria_482/Costo_fijo/1C/RED/time_series.xlsx"
+_produccion = {}
+
+
+def fecha_dia(dia):
+    """Dia del año del modelo (1..365) -> '15 de julio'. Se cuenta sin bisiestos: los dias
+    muestreados 15, 105, 196 y 288 son el 15 de enero, abril, julio y octubre."""
+    f = datetime.date(2001, 1, 1) + datetime.timedelta(days=int(dia) - 1)
+    return "{} de {}".format(f.day, MESES[f.month - 1])
+
+
+def produccion_ktpd():
+    """Meta diaria del plan por año del modelo [ktpd]: suma de la hoja ExtractionGoal (la misma
+    en las tres tasas, como en figura_plan_dch.py)."""
+    if not _produccion:
+        eg = pd.read_excel(PLAN_TS, "ExtractionGoal")
+        t_dia = eg[[c for c in eg.columns if isinstance(c, int)]].sum()
+        _produccion.update({int(y): float(v) / 1e3 for y, v in t_dia.items()})
+    return _produccion
+
+
 # Casos sin solucion (OB 0,5C): sin operacion entera con las pausas DCH, que no dejan cargar
 # en las mantenciones
 INVIABLE = "inviable bajo las condiciones de carga"
@@ -137,6 +161,33 @@ ETIQUETAS = {
 }
 COLOR_SWAP, COLOR_OB = "#1F77B4", "#ED7D31"
 VARIANTES_SWAP = ("Swap modelo", "Swap ajuste energía", "Swap ajustado")
+# Energia comun (decision de la usuaria, 2026-12-15, como en Teniente): las soluciones cumplen la
+# misma meta de produccion y difieren en energia sobre todo por la eleccion de puntos de
+# extraccion (el modelo de swap cobra cada recarga como bloque fijo y no ve el kWh de traccion en
+# la factura). Medido: swap ajustado ~1,6 % mas energia de red que OB, con la misma razon
+# red/traccion (~1,10) en las dos; OB reparte su energia 25 % por dia en sus 4 dias, asi que no
+# viene de la muestra. Se reporta en todas la energia de red de la asignacion de menor consumo
+# (la menor de OB) y el total se ajusta por la diferencia; el resto de los terminos no cambia.
+VARIANTES_COMUN = {"Swap energía común": "Swap ajustado", "OB energía común": "OB comparable"}
+
+
+def energia_comun(res):
+    """Agrega a cada tasa las variantes de VARIANTES_COMUN con la energia de red comun (la menor
+    de OB entre las tasas) y devuelve ese valor; None si no hay OB. 0,5C no tiene OB: solo recibe
+    la variante de swap."""
+    ob = [r["costos"]["OB comparable"]["grid_energy_cost"] for r in res if r["ob"]]
+    if not ob:
+        return None
+    e = min(ob)
+    for r in res:
+        r["energia_comun"] = e
+        for nueva, base in VARIANTES_COMUN.items():
+            if r["costos"].get(base):
+                f = dict(r["costos"][base])
+                f["total_cost"] += e - f["grid_energy_cost"]
+                f["grid_energy_cost"] = e
+                r["costos"][nueva] = f
+    return e
 
 
 # ------------------------------------------------------------- lectura --
@@ -403,6 +454,11 @@ def hojas(res):
             "Swap vs OB (modelo)": s_m / o_m - 1 if r["ob"] else None,
             "Swap vs OB (ajuste energía)": s_e / o_c - 1 if r["ob"] else None,
             "Swap vs OB (ajustado)": s_a / o_c - 1 if r["ob"] else None,
+            "Energía común [USD]": r.get("energia_comun"),
+            "Swap energía común [USD]": c["Swap energía común"]["total_cost"] if "Swap energía común" in c else None,
+            "OB energía común [USD]": c["OB energía común"]["total_cost"] if "OB energía común" in c else None,
+            "Swap vs OB (energía común)": (c["Swap energía común"]["total_cost"] / c["OB energía común"]["total_cost"] - 1
+                                           if "OB energía común" in c else None),
             "Control LP swap [USD]": r["control_swap"], "Control LP OB [USD]": r["control_ob"],
             "Solución swap": r["swap_sol"], "LB swap (corrida)": r["lb_fuente"],
             "Solución OB": r["ob"]["sol"] if r["ob"] else "-",
@@ -472,6 +528,13 @@ NOTAS = [
                       "del modelo vuelve a elegir red y potencia de punta (en DCH no hay generación ni BESS). "
                       "Es el costo comparable de BS (POST AJUSTE)."),
     ("OB comparable", "Mismo LP con la carga de la solución OB (Control LP OB = modelo − LP)."),
+    ("Energía común", "Swap energía común y OB energía común: BS ajustado y OB comparable con la energía de red "
+                      "de todas las soluciones igual a la menor de OB (columna Energía común de Resumen) y el "
+                      "total ajustado por la diferencia. Todas cumplen la misma meta de producción; swap "
+                      "consumía ~1,6 % más energía de red, con la misma razón red/tracción que OB (~1,10): la "
+                      "diferencia viene de elegir puntos de extracción más lejanos (su modelo cobra cada "
+                      "recarga como bloque fijo), no de la muestra de días. Es lo que se reporta en "
+                      "costo_total_dch.png y en la tabla del LEEME."),
     ("On-board", "1C y 2C: Nested Benders (gap del Benders), versión con los ciclos de degradación por "
                  "energía de tracción (como swap; la anterior contaba 10,8 % más ciclos); "
                  "0,5C: " + OB_INFACTIBLE + "."),
@@ -672,7 +735,7 @@ def figura_degradacion_total(res, out_png, b_max=482.0):
     orden = ["Capacidad al inicio", "Capacidad al final", "Capacidad nominal", "Piso 80 %"]
     fig.legend([h[k] for k in orden], orden, loc="lower center", bbox_to_anchor=(0.5, -0.04),
                ncol=len(orden), fontsize=9, frameon=True, edgecolor="gray")
-    fig.suptitle("DCH: degradación de baterías por tasa de carga, solo red", fontsize=12)
+    fig.suptitle("MCHS: degradación de baterías por tasa de carga, solo red", fontsize=12)
     fig.tight_layout()
     fig.savefig(out_png, dpi=150, bbox_inches="tight")
     plt.close(fig)
@@ -904,8 +967,18 @@ def figura_despacho_punta(rs, out_png, anio=7, dia=196, lados=LADOS_DESPACHO):
             h.append(matplotlib.patches.Patch(color=c, alpha=al, label=e))
         fig.legend(handles=h, loc="upper center", bbox_to_anchor=(0.5, 1 - (0.5 + extra) / alto), ncol=3,
                    frameon=True, edgecolor="#cccccc")
-        fig.suptitle("DCH, solo red: potencia de carga, año {} (mayor producción),{}día {}{}".format(
-            anio, " " if len(lados) > 1 else "\n", dia, " (con cargo por potencia)" if con_cargo else ""),
+        # Titulo pedido por la usuaria (2026-12-15): año calendario, meta de produccion del año y
+        # fecha del dia representativo; "(mayor producción)" solo si el año es el de la meta maxima.
+        # La produccion y el año van en negrita (pedido de la usuaria): mathtext \mathbf, que con
+        # el fontset por defecto (dejavusans) es la misma fuente del titulo; "{,}" evita el
+        # espacio que mathtext agrega despues de una coma.
+        prod = produccion_ktpd()
+        negrita = r"producción $\mathbf{" + "{:.1f}".format(prod[anio]).replace(".", "{,}") + r"\ ktpd}$"
+        año_negrita = r"$\mathbf{" + año_calendario(anio) + "}$"
+        fig.suptitle("MCHS potencia de carga {}, {}{},{}día {}".format(
+            año_negrita, negrita,
+            " (mayor producción)" if prod[anio] == max(prod.values()) else "",
+            " " if len(lados) > 1 else "\n", fecha_dia(dia)),
             fontsize=17, y=1 - 0.2 / alto)
         fig.tight_layout(rect=[0, 0, 1, 1 - (0.75 + extra / 3) / alto])
         fig.savefig(out_png, dpi=150, bbox_inches="tight")
@@ -916,7 +989,9 @@ def figura_total(res, out_png):
     barras, grupos = [], []
     for g, r in enumerate(res):
         x0 = g * 2.6
-        barras += [(x0, "BS", r["costos"]["Swap ajustado"]), (x0 + 1.0, "OB", r["costos"].get("OB comparable"))]
+        c = r["costos"]
+        barras += [(x0, "BS", c.get("Swap energía común", c["Swap ajustado"])),
+                   (x0 + 1.0, "OB", c.get("OB energía común", c.get("OB comparable")))]
         grupos.append((x0 + 0.5, r))
     xs = np.array([b[0] for b in barras])
     tot = np.array([b[2]["total_cost"] if b[2] else 0.0 for b in barras]) / 1000.0
@@ -931,14 +1006,13 @@ def figura_total(res, out_png):
         ax.bar(xs, vals, 0.8, bottom=bottom, color=color, label=etiqueta, edgecolor="black", linewidth=0.5)
         segmentos += [(xi, b0, v, color, t) for xi, b0, v, t in zip(xs, bottom, vals, tot) if v > 0]
         bottom += vals
-    # Cada item como % del total de su barra, dentro de su tramo; los que no caben (la
-    # potencia de punta, < 1 %) quedan sin numero (decisiones de la usuaria, 2026-11-12).
+    # Cada item en kUSD dentro de su tramo (como en Teniente: valor y no % del total, decision
+    # de la usuaria 2026-12-15); los que no caben (la potencia de punta) quedan sin numero.
     for xi, b0, v, color, t in segmentos:
         if v >= 0.03 * ymax:
             r, g_, b_ = matplotlib.colors.to_rgb(color)
             tinta = "white" if 0.2126 * r + 0.7152 * g_ + 0.0722 * b_ < 0.5 else "#222222"
-            ax.text(xi, b0 + v / 2, "{:.1f} %".format(100 * v / t).replace(".", ","), ha="center",
-                    va="center", fontsize=8, color=tinta)
+            ax.text(xi, b0 + v / 2, miles(v), ha="center", va="center", fontsize=8, color=tinta)
     for (xi, _, filas), t in zip(barras, tot):
         if filas:
             ax.text(xi, t + 0.01 * ymax, miles(t), ha="center", va="bottom", fontsize=9, fontweight="bold")
@@ -951,7 +1025,7 @@ def figura_total(res, out_png):
     ax.set_xticklabels([b[1] for b in barras])
     ax.set_ylim(0, ymax)
     ax.set_ylabel("Costo total [kUSD, VP 11 años]")
-    ax.set_title("DCH: costo total del horizonte, battery swapping vs on-board")
+    ax.set_title("MCHS: costo total del horizonte, battery swapping vs on-board")
     ax.grid(axis="y", alpha=0.3)
     ax.set_axisbelow(True)
     h, l = ax.get_legend_handles_labels()
@@ -1051,8 +1125,16 @@ Swap: solución final de cada tasa **después** de los dos ajustes (energía rea
 swap y red redimensionada); on-board: su solución final por el mismo LP. Misma
 metodología que `resultados_finales/` de la mina modelo.
 
-| Tasa | BS modelo (UB) | BS LB | Gap BS | BS ajustado | On-board | OB LB | Gap OB | BS vs OB |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
+**Energía común.** Todas las soluciones cumplen la misma meta de producción, pero swap
+consumía ~1,6 % más energía de red, con la misma razón red/tracción que on-board (~1,10):
+la diferencia viene de elegir puntos de extracción más lejanos (su modelo cobra cada recarga
+como un bloque fijo y no ve el kWh en la factura), no de la muestra de días. Como en Teniente,
+se reporta en todas la energía de red de la asignación de menor consumo, {energia_comun} USD
+(la menor de OB), y el total se ajusta por la diferencia (columnas "energía común"; BS vs OB
+se calcula con ellas).
+
+| Tasa | BS modelo (UB) | BS LB | Gap BS | BS ajustado | On-board | OB LB | Gap OB | BS energía común | OB energía común | BS vs OB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 {filas}
 
 On-board 0,5C: {infactible}.
@@ -1071,7 +1153,7 @@ por estación queda en 54,50 contra una meta de 54,44). En 2C el mismo método c
 - `resumen_swap_vs_ob_dch.xlsx`: hojas Resumen, Costos (variantes por tasa), Infraestructura
   (evolución por estación y total), Infraestructura anual, Energía (MWh del horizonte),
   Degradación, Consumer (todas las tablas de consumer.py de los dos lados) y Notas.
-- `costo_total_dch.png`: BS ajustado vs OB, desagregado.
+- `costo_total_dch.png`: BS vs OB con energía común, desagregado.
 - `caso_<tasa>/`: `comparacion/`, `battery_swapping_modelo/` (json_plotter, antes del ajuste),
   `battery_swapping_ajustado/` y `on_board/` (json_plotter de Elmo_ob); ver el LEEME.md de
   cada caso.
@@ -1096,15 +1178,19 @@ def escribir_leeme_general(res, path):
     for r in res:
         c = r["costos"]
         s_a = c["Swap ajustado"]["total_cost"]
+        s_e = c["Swap energía común"]["total_cost"]
         if r["ob"]:
             o_m, o_c = c["OB modelo"]["total_cost"], c["OB comparable"]["total_cost"]
-            ob = "{:,.0f} | {:,.0f} | {:.2%} | {:+.2%}".format(o_c, r["ob"]["lb"], gap(o_m, r["ob"]["lb"]),
-                                                             s_a / o_c - 1)
+            o_e = c["OB energía común"]["total_cost"]
+            ob = "{:,.0f} | {:,.0f} | {:.2%} | {:,.0f} | {:,.0f} | {:+.2%}".format(
+                o_c, r["ob"]["lb"], gap(o_m, r["ob"]["lb"]), s_e, o_e, s_e / o_e - 1)
         else:
-            ob = INVIABLE + " | – | – | –"
+            ob = INVIABLE + " | – | – | {:,.0f} | – | –".format(s_e)
         filas.append("| {} | {:,.0f} | {:,.0f} | {:.2%} | {:,.0f} | {} |".format(
             r["clave"].replace("05C", "0,5C"), r["ub"], r["lb"], gap(r["ub"], r["lb"]), s_a, ob))
-    path.write_text(LEEME_GENERAL.format(filas="\n".join(filas), infactible=OB_INFACTIBLE), encoding="utf-8")
+    path.write_text(LEEME_GENERAL.format(filas="\n".join(filas), infactible=OB_INFACTIBLE,
+                                         energia_comun="{:,.0f}".format(res[0]["energia_comun"])),
+                    encoding="utf-8")
 
 
 # ------------------------------------------------------------------ main --
@@ -1153,6 +1239,14 @@ def main():
                 tasa, r["ub"], s_a, "{:,.0f} ({:+.2%})".format(o_c, s_a / o_c - 1) if o_c else INVIABLE,
                 r["control_swap"], "{:+.2f}".format(r["control_ob"]) if r["control_ob"] is not None else "-"),
                 flush=True)
+        e = energia_comun(res)
+        if e is not None:
+            print("energía común {:,.0f}".format(e))
+            for r in res:
+                c = r["costos"]
+                if "OB energía común" in c:
+                    s, o = c["Swap energía común"]["total_cost"], c["OB energía común"]["total_cost"]
+                    print("[{}] energía común: swap {:,.0f} | OB {:,.0f} ({:+.2%})".format(r["clave"], s, o, s / o - 1))
         escribir_excel(res, OUT / "resumen_swap_vs_ob_dch.xlsx")
         if len(res) == len(FINALES):
             figura_total(res, OUT / "costo_total_dch.png")

@@ -1073,6 +1073,76 @@ def figura_despacho_punta(rs, out_png, anio=7, dia=196, lados=LADOS_DESPACHO):
         plt.close(fig)
 
 
+def peak_anual(D):
+    """{año: potencia maxima de carga en los dias muestreados [kW]} de un despacho
+    {(año, dia): {"carga": serie}}."""
+    pk = {}
+    for (y, _), v in D.items():
+        pk[y] = max(pk.get(y, 0.0), float(np.max(v["carga"])))
+    return dict(sorted(pk.items()))
+
+
+def figura_peak_tasa(res, out_png):
+    """Potencia peak de operacion por año, un panel por tasa de carga, con el formato de
+    potencia_peak_tasa_carga.png de la mina modelo (resultados_finales.py, misma funcion):
+    battery swapping y on-board en escalon, con la capacidad de la subestacion de cada uno
+    y el numero de cargadores donde cambia el peak. El de swap es el del modelo
+    (cargadores x potencia por cargador): el ajustado pasa la del unico cargador a 1C
+    (años 9-10) y 2C, porque el ajuste de energia alarga cargas con deficit y las monta
+    con la siguiente."""
+    # Swap ancho y translucido debajo y on-board fino encima: se ven los dos donde coinciden.
+    lados = (("modelo", "Swap", "darkorange", "Battery swapping", 10, "bottom", 6.0, 0.55),
+             ("ob", "OB", "steelblue", "On-board", -12, "top", 2.4, 1.0))
+    fig, axes = plt.subplots(1, len(res), figsize=(6.8 * len(res), 5.8), sharey=True, squeeze=False)
+    axes = axes[0]
+    tope = 0.0
+    for ax, r in zip(axes, res):
+        for lado, tec, color, etiqueta, dy, va, lw, alpha in lados:
+            if lado not in r["despacho"]:
+                continue
+            pk = peak_anual(r["despacho"][lado])
+            ys, kw = list(pk), [round(v) for v in pk.values()]
+            tot = {f["Año"]: f for f in r["infra"][tec][1]}
+            ssee = max(f["Módulos subestación"] for f in tot.values()) * P_SSEE_STEP
+            tope = max(tope, max(kw), ssee)
+            ax.stairs(kw, [y - 0.5 for y in ys] + [ys[-1] + 0.5], color=color, linewidth=lw, alpha=alpha,
+                      baseline=None, label=etiqueta)
+            ax.axhline(ssee, color=color, linestyle=":", linewidth=1.8,
+                       label="Subestación " + etiqueta[0].lower() + etiqueta[1:])
+            # Rotulo solo donde cambia, sin cruzar los escalones (cada rotulo mide ~3 años):
+            # centrado en los tramos de 3 años o mas, al final del tramo cerca del borde
+            # derecho y desde el inicio en los demas (y en las series constantes, como la mina modelo).
+            cambios = [i for i in range(len(kw)) if i == 0 or kw[i] != kw[i - 1]] + [len(kw)]
+            for i, j in zip(cambios, cambios[1:]):
+                y0, y1, v = ys[i], ys[j - 1], kw[i]
+                if j - i >= 3 and j - i < len(kw):
+                    x, ha = (y0 + y1) / 2, "center"
+                elif y0 > ys[-1] - 3:
+                    x, ha = y1 + 0.4, "right"
+                else:
+                    x, ha = y0 - 0.4, "left"
+                ax.annotate("{} kW ({} carg.)".format(miles(v), int(round(tot[y0]["Cargadores"]))),
+                            (x, v), textcoords="offset points", xytext=(0, dy), ha=ha, va=va,
+                            fontsize=10, fontweight="bold", color=color)
+        ax.set_title("{} ({} kW por cargador)".format(r["clave"].replace("05C", "0,5C"), POT_TASA[r["clave"]]),
+                     fontsize=13)
+        ax.set_xlabel("Año")
+        ax.set_xticks(ys)
+        ax.set_xticklabels([año_calendario(y) for y in ys], rotation=45)
+        ax.set_xlim(ys[0] - 0.5, ys[-1] + 0.5)
+        ax.grid(axis="y", alpha=0.3)
+        ax.set_axisbelow(True)
+    axes[0].set_ylabel("Potencia peak [kW]")
+    axes[0].set_ylim(0, tope * 1.18)
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", bbox_to_anchor=(0.5, -0.07), ncol=4, frameon=True, framealpha=0.95,
+               edgecolor="gray")
+    fig.suptitle("Teniente: potencia peak de operación por año y tasa de carga, solo red", fontsize=15)
+    fig.tight_layout(rect=[0, 0.02, 1, 0.97])
+    fig.savefig(out_png, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
 def figura_total(res, out_png):
     barras, grupos = [], []
     for g, r in enumerate(res):
@@ -1250,6 +1320,8 @@ envejecimiento calendario) y rotación uniforme de las baterías de swap.
 - `costo_total_det.png`: BS vs OB con energía común, desagregado.
 - `ciclos_det.png`: ciclos por batería por año y tasa (acumulados desde el último reemplazo y
   del año), contra la vida útil hasta el 80 %.
+- `potencia_peak_det.png`: potencia peak de operación por año y tasa (swap: la del modelo,
+  cargadores × potencia por cargador), con la capacidad de la subestación de cada tecnología.
 - `caso_<tasa>/`: `comparacion/`, `battery_swapping_modelo/` (json_plotter, antes del ajuste),
   `battery_swapping_ajustado/` y `on_board/` (json_plotter de Elmo_ob); ver el LEEME.md de
   cada caso.
@@ -1371,6 +1443,7 @@ def main():
             figura_total(res, OUT / "costo_total_det.png")
             figura_degradacion_total(res, OUT / "degradacion_det.png")
             figura_ciclos_total(res, OUT / "ciclos_det.png")
+            figura_peak_tasa(res, OUT / "potencia_peak_det.png")
             figura_despacho_punta(res, OUT / "despacho_punta_Y{}_d196.png".format(a.anio), a.anio, 196)
             escribir_leeme_general(res, OUT / "LEEME.md")
 
