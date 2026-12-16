@@ -215,6 +215,11 @@ class Printer:
             "D":        ["y"],
             "S":        ["y"],
             "N_ciclos": ["y"],
+            # Reemplazo por cohortes (ELMO_COHORTES)
+            "cS_L": ["c", "y"],
+            "cE_L": ["c", "y"],
+            "Rc_L": ["c", "y"],
+            "om_L": ["c", "y"],
         }
         self.var_axis_order: Dict[str, List[str]] = {
             "Z":        ["i", "y", "d", "t"],
@@ -246,6 +251,11 @@ class Printer:
             "D":        ["y"],
             "S":        ["y"],
             "N_ciclos": ["y"],
+            # Reemplazo por cohortes (ELMO_COHORTES)
+            "cS_L": ["c", "y"],
+            "cE_L": ["c", "y"],
+            "Rc_L": ["c", "y"],
+            "om_L": ["c", "y"],
         }
 
         self.float_tol: float = 1e-9

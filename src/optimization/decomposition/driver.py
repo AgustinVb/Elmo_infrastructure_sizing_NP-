@@ -1811,7 +1811,7 @@ class NestedBendersSolver(object):
             costo_total = value(model.obj)
             inv_estaciones = sum(
                 value(model.station_cost_k[k]) * value(model.Delta_X[k, y])
-                * value(om.objective_rules._discount_factor(model, y))
+                * value(om.objective_rules._df_inicio(model, y))
                 for k in model.stations_set for y in self.years
             )
             # Desde que ObjectiveRules.station_constant_cost suma la apertura

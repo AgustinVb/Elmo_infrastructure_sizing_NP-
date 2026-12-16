@@ -37,22 +37,90 @@ OPERATIONAL_BINARY_VARS = (
 )
 
 
-# POTENCIA MINIMA DE CARGA (Teniente, decision de la usuaria 2026-11-19): con
-# ELMO_POT_MIN_CARGA = f (0 < f <= 1), cada intervalo en que un LHD carga toma al
-# menos f * p_charger: P >= f * p_charger * Z_charge (min_power). Motivo: la
-# degradacion es un parametro fijo del escenario (gamma de 2C en el caso 2C), pero
-# la potencia de carga es continua hasta p_charger; OB 2C de DET instalaba un solo
-# modulo de 500 kW y cargaba a 465 kW de media (~1,07C) pagando la degradacion de
-# 2C. Swap carga en bloques a p_charger. Con f = 0,9 el escenario 2C carga a >= 1,8C.
-# Por entorno (como ELMO_NAVES_COMPARTIDAS en battery_swapping_multiaño) para que
-# lo vean setup.py, la descomposicion y sus procesos, mejorar_ub, certificar y
-# escribir_parameters. Apagado por defecto (0).
+# POTENCIA MINIMA DE CARGA (decision de la usuaria 2026-11-19, por defecto desde
+# 2026-12-16): cada intervalo en que un LHD carga toma al menos f * p_charger:
+# P >= f * p_charger * Z_charge (min_power), en TODOS los intervalos de la carga
+# (sin excepcion para el ultimo). Motivo: la degradacion es un parametro fijo del
+# escenario (gamma de 2C en el caso 2C), pero la potencia de carga es continua
+# hasta p_charger; OB 2C de DET instalaba un solo modulo de 500 kW y cargaba a
+# 465 kW de media (~1,07C) pagando la degradacion de 2C. Swap carga en bloques a
+# p_charger. Con f = 0,9 el escenario 2C carga a >= 1,8C. Por defecto f = 0,9;
+# ELMO_POT_MIN_CARGA lo cambia (0 la apaga). Por entorno para que lo vean
+# setup.py, la descomposicion y sus procesos, mejorar_ub, certificar y
+# escribir_parameters. (Reemplaza a ELMO_CARGA_MIN, que hacia lo mismo.)
+POT_MIN_CARGA = 0.9
+
+
 def pot_min_carga():
-    import os
+    v = os.environ.get("ELMO_POT_MIN_CARGA", "").strip()
     try:
-        return float(os.environ.get("ELMO_POT_MIN_CARGA", "0") or 0)
+        return float(v) if v else POT_MIN_CARGA
     except ValueError:
-        return 0.0
+        return POT_MIN_CARGA
+
+
+# MOMENTO DEL PAGO DE LA INVERSION (2026-12-16, decision de la usuaria; igual que
+# battery_swapping_multiaño). Lo que se compra para operar un año (estaciones,
+# cargadores, subestacion, generacion, BESS, reemplazos y baterias de los LHD) se
+# paga al INICIO de ese año: 1/(1+r)^(pos-1), el primer año sin descontar. La
+# operacion (energia, potencia punta, O&M) sigue al final del año y los valores
+# residuales del final del horizonte tambien. ELMO_INVERSION_FIN_ANIO=1 vuelve a
+# la convencion anterior.
+def inversion_fin_de_anio():
+    return os.environ.get("ELMO_INVERSION_FIN_ANIO", "0") in ("1", "true", "True")
+
+
+# REEMPLAZO POR COHORTES (2026-12-16, igual que battery_swapping_multiaño). Con
+# ELMO_COHORTES=1 cada cohorte de LHD (los que entran el mismo año, con su bateria)
+# lleva su propia cadena de capacidad y su propio reemplazo; cuando la flota baja
+# salen primero los LHD mas antiguos (FIFO). La operacion y los ciclos usan la
+# cohorte mas gastada (b_bar[y] <= capacidad de toda cohorte viva). Valor de las
+# baterias que se retiran, lineal en la capacidad entre el piso (V2v, segunda vida)
+# y una nueva (c_bat_replace): se acredita al reemplazar, al salir con su LHD y al
+# final del horizonte. La bateria original de cada LHD se cobra al entrar el LHD.
+# Solo en el modelo completo (monolitico y L-shaped); los bloques anuales del
+# Nested Benders siguen con la capacidad unica.
+def cohortes_activas():
+    return os.environ.get("ELMO_COHORTES", "0") in ("1", "true", "True")
+
+
+# Valor de segunda vida en el piso, USD por kWh nominal (decision de la usuaria
+# 2026-12-16: 50, centro del mercado de baterias de EV retiradas, 25-75 USD/kWh).
+SEGUNDA_VIDA_USD_KWH = 50.0
+
+
+def segunda_vida_usd_kwh():
+    v = os.environ.get("ELMO_SEGUNDA_VIDA_USD_KWH", "").strip()
+    return float(v) if v else SEGUNDA_VIDA_USD_KWH
+
+
+def cohortes_lhd(serie):
+    """Cohortes de baterias de LHD desde la flota activa por año ({año: LHD}).
+    Igual que en battery_swapping_multiaño. Devuelve (L, X, entradas):
+    L {(c, y): baterias de la cohorte c en y, tras las salidas del inicio de y},
+    X {(c, y): las que salen al inicio de y}, entradas {c: las que entran}."""
+    L, X, entradas = {}, {}, {}
+    vivas = []
+    for y in sorted(serie):
+        n = int(round(serie[y]))
+        total = sum(q for _, q in vivas)
+        if n > total:
+            vivas.append([y, n - total])
+            entradas[y] = n - total
+        elif n < total:
+            sale = total - n
+            for coh in vivas:
+                if sale <= 0:
+                    break
+                q = min(coh[1], sale)
+                if q > 0:
+                    X[(coh[0], y)] = X.get((coh[0], y), 0) + q
+                    coh[1] -= q
+                    sale -= q
+            vivas = [coh for coh in vivas if coh[1] > 0]
+        for c, q in vivas:
+            L[(c, y)] = q
+    return L, X, entradas
 
 
 # ESQUEMA DE DETENCIONES DET NUEVO (Teniente, --pause_scheme det_v2; tabla
@@ -230,6 +298,22 @@ class OptRules(object):
 
     def _first_year(self):
         return sorted(self.time_series.years)[0]
+
+    def usa_cohortes(self):
+        """Reemplazo por cohortes (ELMO_COHORTES=1) en el modelo completo; los
+        bloques anuales y los macrobloques siguen con la capacidad unica."""
+        return (cohortes_activas() and self.mine_system.battery_degradation is not None
+                and not self.is_decomposed_block and self.macroblock is None)
+
+    def datos_cohortes(self, model):
+        """Cohortes de LHD (cohortes_lhd) de la flota activa n_elhd_bd."""
+        cache = getattr(model, "_datos_cohortes", None)
+        if cache is None:
+            serie = {y: int(pyo.value(model.n_elhd_bd[y])) for y in model.years}
+            L, X, entradas = cohortes_lhd(serie)
+            cache = {"L": L, "X": X, "entradas": entradas, "years": sorted(model.years)}
+            model._datos_cohortes = cache
+        return cache
 
     def create_pyo_object(self, object_type, model, object_name, sets, rule, domain=pyo.Reals):
         start = time.time()
@@ -1027,6 +1111,23 @@ class BoundRules(OptRules):
                 # usando D[y-1] -- ver ConstraintRules.b_y_link.
                 model.later_years_set = pyo.Set(initialize=later_years, within=model.years)
 
+            if self.usa_cohortes():
+                # Cohortes (ver cohortes_activas): (c, y) cohorte c viva el año y;
+                # cS/cE capacidad de inicio/fin de año; Rc_L = 1 si se reemplaza
+                # al inicio de y (y posterior a la entrada); om_L = Rc_L * cE[y-1].
+                dc = self.datos_cohortes(model)
+                pares = sorted(dc["L"])
+                rep = [(c, y) for (c, y) in pares if y > c]
+                model.coh_L = pyo.Set(dimen=2, initialize=pares, ordered=True)
+                model.coh_L_rep = pyo.Set(dimen=2, initialize=rep, ordered=True)
+                model.cS_L = pyo.Var(model.coh_L, domain=pyo.NonNegativeReals, bounds=(B_L, B_U))
+                model.cE_L = pyo.Var(model.coh_L, domain=pyo.NonNegativeReals, bounds=(B_L, B_U))
+                model.Rc_L = pyo.Var(model.coh_L_rep, domain=pyo.Binary)
+                model.om_L = pyo.Var(model.coh_L_rep, domain=pyo.NonNegativeReals, bounds=(0, B_U))
+                for (c, y) in pares:
+                    if y == c:
+                        model.cS_L[c, y].fix(B_U)
+
         model.M = pyo.Var(model.Y_INDEX, domain=pyo.NonNegativeReals)
 
         #AsignaciÃ³n estaciÃ³n por macrobloque
@@ -1243,11 +1344,11 @@ class ConstraintRules(OptRules):
         return model.P[k,i,y,d,t] <= model.Z_charge[k,i,y,d,t] * model.p_charger
 
     def min_power(self, model, k, i, y, d, t):
-        """Carga forzada cerca de la tasa nominal (2026-11-19): conectado => P >= f * p_charger,
-        con f = ELMO_CARGA_MIN (p. ej. 0.9). Sin esto, OB 2C con 1 modulo de subestacion
-        cargaba a ~0,9C con la degradacion de 2C; BS carga siempre al nominal (bloque fijo).
-        Apagada por defecto (sin la variable de entorno no se registra)."""
-        return model.P[k,i,y,d,t] >= float(os.environ["ELMO_CARGA_MIN"]) * model.p_charger * model.Z_charge[k,i,y,d,t]
+        """Carga forzada cerca de la tasa nominal: conectado => P >= f * p_charger,
+        con f = pot_min_carga() (0,9 por defecto, en TODOS los intervalos de carga).
+        Sin esto, OB 2C con 1 modulo de subestacion cargaba a ~0,9C con la
+        degradacion de 2C; BS carga siempre al nominal (bloque fijo)."""
+        return model.P[k,i,y,d,t] >= pot_min_carga() * model.p_charger * model.Z_charge[k,i,y,d,t]
 
     def ssee_discreta(self, model, k):
         """La potencia de subestacion se compra en modulos de P_SSEE_STEP kW."""
@@ -1565,6 +1666,54 @@ class ConstraintRules(OptRules):
         (b_bar[y] = b_max, con la cota b_bar <= B_U = b_max)."""
         return model.b_bar[y] >= model.b_max_fleet * model.R[y]
 
+    def build_cohort_block(self, model):
+        """Reemplazo por cohortes (ELMO_COHORTES=1; mismo diseño que swap, solo
+        cohortes L porque en OB no hay pool). Reemplaza a b_y_link/_lower/_replace:
+        cada cohorte tiene su cadena de capacidad y su reemplazo binario, la
+        operacion y los ciclos usan la mas gastada (b_bar <= cS de toda cohorte
+        viva) y R[y] queda como indicador agregado (algun reemplazo ese año)."""
+        gam = model.gamma_coef
+        B_L, B_U = value(model.B_L), value(model.B_U)
+        prev = self._prev_year
+        rep_L = list(model.coh_L_rep)
+
+        model.coh_fade_L = pyo.Constraint(model.coh_L, rule=lambda m, c, y:
+                                          m.cE_L[c, y] == m.cS_L[c, y] - gam * m.N_ciclos[y])
+        # cS <= cE[y-1] + B_U*Rc - om (exacta con Rc entera): liga la capacidad
+        # recuperada al costo NETO del reemplazo, k*(B_U*Rc - om) con el valor
+        # residual lineal; sin esto la relajacion LP recuperaba capacidad gratis.
+        model.coh_link_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
+                                          m.cS_L[c, y] <= m.cE_L[c, prev(y)] + B_U * m.Rc_L[c, y] - m.om_L[c, y])
+        model.coh_lower_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
+                                           m.cS_L[c, y] >= m.cE_L[c, prev(y)] - B_U * m.Rc_L[c, y])
+        model.coh_repl_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
+                                          m.cS_L[c, y] >= B_U * m.Rc_L[c, y])
+
+        def _oper_L(m, c, y):
+            if m.b_bar[y].fixed and m.cS_L[c, y].fixed:
+                return pyo.Constraint.Skip
+            return m.b_bar[y] <= m.cS_L[c, y]
+        model.coh_oper_L = pyo.Constraint(model.coh_L, rule=_oper_L)
+
+        # om = Rc * cE[y-1] (capacidad retirada al reemplazar), exacta con Rc binaria.
+        model.coh_om1_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
+                                         m.om_L[c, y] <= m.cE_L[c, prev(y)] - B_L * (1 - m.Rc_L[c, y]))
+        model.coh_om2_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
+                                         m.om_L[c, y] <= B_U * m.Rc_L[c, y])
+        model.coh_om3_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
+                                         m.om_L[c, y] >= m.cE_L[c, prev(y)] - B_U * (1 - m.Rc_L[c, y]))
+        model.coh_om4_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
+                                         m.om_L[c, y] >= B_L * m.Rc_L[c, y])
+
+        model.coh_R_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y: m.R[y] >= m.Rc_L[c, y])
+
+        def _R_ub(m, y):
+            terms = [m.Rc_L[c, y2] for (c, y2) in rep_L if y2 == y]
+            if not terms:
+                return pyo.Constraint.Skip if m.R[y].fixed else m.R[y] == 0
+            return m.R[y] <= sum(terms)
+        model.coh_R_ub = pyo.Constraint(model.years, rule=_R_ub)
+
     def build_all_constraints(self, model):
         model.state_unique_elhd         = pyo.Constraint(model.elhd_set, model.years, model.days, model.time_intervals_set, rule=self.state_unique_elhd)
         # Entre turnos: bajo DET el set especifico DET (alineado con
@@ -1608,7 +1757,7 @@ class ConstraintRules(OptRules):
         #model.assign_state              = pyo.Constraint(model.elhd_set, model.years, model.days, model.time_intervals_set, rule=self.assign_state)
         #model.min_assign_duration       = pyo.Constraint(model.elhd_set, model.years, model.days, model.time_intervals_set, rule=self.min_assign_duration)
         model.max_power                 = pyo.Constraint(model.ZCHARGE_DAYS_TIME_INDEX, rule=self.max_power)
-        if os.environ.get("ELMO_CARGA_MIN"):
+        if pot_min_carga() > 0:
             model.min_power             = pyo.Constraint(model.ZCHARGE_DAYS_TIME_INDEX, rule=self.min_power)
         model.ssee_discreta             = pyo.Constraint(model.stations_set, rule=self.ssee_discreta)
         model.max_installed_capacity    = pyo.Constraint(model.stations_set, model.years, model.days, model.time_intervals_set, rule=self.max_installed_capacity)
@@ -1651,7 +1800,9 @@ class ConstraintRules(OptRules):
                     self.build_mccormick_degradation_block(model)
                 else:
                     model.n_ciclos_link = pyo.Constraint(model.years, rule=self.n_ciclos_link)
-                if hasattr(model, 'later_years_set'):
+                if self.usa_cohortes():
+                    self.build_cohort_block(model)
+                elif hasattr(model, 'later_years_set'):
                     model.b_y_link = pyo.Constraint(model.later_years_set, rule=self.b_y_link)
                     # Capacidad fisicamente consistente (ver b_y_link_lower).
                     model.b_y_link_lower = pyo.Constraint(model.later_years_set, rule=self.b_y_link_lower)
@@ -1707,6 +1858,18 @@ class ObjectiveRules(OptRules):
             return 1
         return 1 / (1 + model.discount_rate) ** self.year_position(y)
 
+    def _df_inicio(self, model, y):
+        """Factor de descuento de un pago al INICIO del año y (= final del
+        anterior): 1/(1+r)^(pos(y)-1), el primer año sin descontar. Lo usan las
+        compras (inversion, reemplazos, baterias de los LHD) y los creditos por
+        baterias retiradas al inicio del año. ELMO_INVERSION_FIN_ANIO=1 vuelve
+        al final del año (convencion anterior). Igual que en swap."""
+        if self.mine_system.battery_degradation is None:
+            return 1
+        if inversion_fin_de_anio():
+            return self._discount_factor(model, y)
+        return 1 / (1 + model.discount_rate) ** (self.year_position(y) - 1)
+
     def lhd_charge_cost(self, model):
         cost_el = sum(
             model.P_red[y, d, t] * model.costo_red[y, d, t] * self._discount_factor(model, y)
@@ -1723,7 +1886,7 @@ class ObjectiveRules(OptRules):
         las variables de INCREMENTO (Delta_*) del año y, no el stock
         acumulado, para no contar de nuevo cada año el costo de un activo ya
         construido."""
-        return sum(yearly_cost_fn(y) * self._discount_factor(model, y) for y in model.years)
+        return sum(yearly_cost_fn(y) * self._df_inicio(model, y) for y in model.years)
 
     def inversion_cost(self, model):
         # Modo descompuesto: X es exogeno y no hay Delta_X, asi que el costo de
@@ -1774,7 +1937,7 @@ class ObjectiveRules(OptRules):
         return sum(
             model.station_cost_k[k] * model.X[k, first_year]
             for k in model.stations_set
-        ) * self._discount_factor(model, first_year)
+        ) * self._df_inicio(model, first_year)
 
     def substation_investment_cost(self, model):
         """Costo de inversión en potencia de subestación: P_max_k[k] se
@@ -1788,7 +1951,7 @@ class ObjectiveRules(OptRules):
         if first_year not in model.years:
             return 0
         return sum(model.c_inv_ssee_k[k] * model.P_max_k[k] for k in model.stations_set) \
-            * self._discount_factor(model, first_year)
+            * self._df_inicio(model, first_year)
 
     def gen_investment_cost(self, model):
         """Costo de inversión en generación: G_g[g] se decide una sola vez
@@ -1841,7 +2004,7 @@ class ObjectiveRules(OptRules):
         menos el valor residual cobrado al final del ultimo año, ambos
         descontados. Sin vida util se reduce al pago del primer año de antes."""
         years = sorted(self.time_series.years)
-        return (self._discount_factor(model, years[0])
+        return (self._df_inicio(model, years[0])
                 - self._residual_fraction(vida) * self._discount_factor(model, years[-1]))
 
     def gen_op_cost(self, model):
@@ -1895,13 +2058,65 @@ class ObjectiveRules(OptRules):
         que ese año no están operando (ver FleetByYear)."""
         if self.mine_system.battery_degradation is None:
             return 0
+        if self.usa_cohortes():
+            # Con cohortes se reemplaza cada cohorte por separado (Rc_L), cada
+            # una con sus L[c, y] baterias.
+            Lc = self.datos_cohortes(model)["L"]
+            return sum(Lc[(c, y)] * model.Rc_L[c, y] * model.c_bat_replace * self._df_inicio(model, y)
+                       for (c, y) in model.coh_L_rep)
         # Reemplazo de bateria: decision de FLOTA (un R_y para todos los
         # macrobloques, coordinado fuera del reparto), asi que se prorratea
         # con la cuota igual que los demas costos de flota.
         return self._macroblock_share() * sum(
-            model.n_elhd_bd[y] * model.R[y] * model.c_bat_replace * self._discount_factor(model, y)
+            model.n_elhd_bd[y] * model.R[y] * model.c_bat_replace * self._df_inicio(model, y)
             for y in model.years
         )
+
+    # ---------------------------------------------- cohortes (ELMO_COHORTES) -- #
+    def battery_initial_cost(self, model):
+        """Baterias originales de los LHD (cohortes L), cobradas al inicio del
+        año en que entra cada LHD. Constante (la flota es dato): no cambia
+        decisiones, completa la cuenta de baterias para que el valor residual
+        acredite lo que se cobro. Solo con cohortes."""
+        if not self.usa_cohortes():
+            return 0
+        dc = self.datos_cohortes(model)
+        return sum(n * model.c_bat_replace * self._df_inicio(model, c)
+                   for c, n in dc["entradas"].items())
+
+    def _valor_bateria(self, model):
+        """(V2v, k): valor de una bateria retirada = V2v + k (cap - B_L), lineal
+        entre el piso (V2v, segunda vida) y una nueva (c_bat_replace)."""
+        b_max = value(model.b_max_fleet)
+        B_L, B_U = value(model.B_L), value(model.B_U)
+        V2v = segunda_vida_usd_kwh() * b_max
+        k = (model.c_bat_replace - V2v) / (B_U - B_L)
+        return V2v, k
+
+    def battery_residual_credit(self, model, partes=False):
+        """Valor de las baterias que se retiran (se RESTA del costo): al
+        reemplazar una cohorte (inicio del año, capacidad del final del anterior),
+        al salir con su LHD (inicio del año) y al final del horizonte (todas las
+        que quedan, final del ultimo año). Con partes=True devuelve
+        {'reemplazo', 'salida', 'final'}. Solo con cohortes."""
+        if not self.usa_cohortes():
+            return {"reemplazo": 0, "salida": 0, "final": 0} if partes else 0
+        dc = self.datos_cohortes(model)
+        Lc, X = dc["L"], dc["X"]
+        T = dc["years"][-1]
+        prev = lambda y: dc["years"][dc["years"].index(y) - 1]
+        V2v, k = self._valor_bateria(model)
+        B_L = value(model.B_L)
+        reemplazo = sum(self._df_inicio(model, y) * Lc[(c, y)]
+                        * (V2v * model.Rc_L[c, y] + k * (model.om_L[c, y] - B_L * model.Rc_L[c, y]))
+                        for (c, y) in model.coh_L_rep)
+        salida = sum(self._df_inicio(model, y) * x * (V2v + k * (model.cE_L[c, prev(y)] - B_L))
+                     for (c, y), x in X.items())
+        final = self._discount_factor(model, T) * sum(
+            Lc[(c, y)] * (V2v + k * (model.cE_L[c, y] - B_L)) for (c, y) in model.coh_L if y == T)
+        if partes:
+            return {"reemplazo": reemplazo, "salida": salida, "final": final}
+        return reemplazo + salida + final
 
     def total_cost(self, model):
         return (self.lhd_charge_cost(model)
@@ -1913,7 +2128,9 @@ class ObjectiveRules(OptRules):
                 + self.bess_investment_cost(model)
                 + self.bess_op_cost(model)
                 + self.power_cost(model)
-                + self.battery_replace_cost(model))
+                + self.battery_replace_cost(model)
+                + self.battery_initial_cost(model)
+                - self.battery_residual_credit(model))
     
     def op_cost_total(self, model):
         # Coste operativo total (sin inversiÃ³n)

@@ -125,6 +125,11 @@ class OptModel(object):
             "D": ["y"],
             "S": ["y"],
             "N_ciclos": ["y"],
+            # Reemplazo por cohortes (ELMO_COHORTES)
+            "cS_L": ["c", "y"],
+            "cE_L": ["c", "y"],
+            "Rc_L": ["c", "y"],
+            "om_L": ["c", "y"],
         }
         if self.init_solution_folder:
             self._load_solution_warmstart_folder(self.init_solution_folder)
@@ -288,6 +293,26 @@ class OptModel(object):
 
         self.has_warm_start = total_loaded > 0
         print(f"OK Warm start completo desde '{folder}': {total_loaded} valores cargados, {total_skipped} omitidos")
+        self._completar_cohortes(folder)
+
+    def _completar_cohortes(self, folder):
+        """Modelo con cohortes (ELMO_COHORTES=1) cargando una solucion del modelo
+        de capacidad UNICA (sin Rc_L.json: Nested Benders, corridas anteriores):
+        su reemplazo R[y] en bloque se lleva a todas las cohortes (Rc_L = R[y]).
+        Con la misma operacion es factible (las cohortes que entraron despues
+        estan mas nuevas que la capacidad unica). El costo cambia (valor
+        residual, baterias de los LHD): self.cohortes_desde_bloque avisa que no
+        se compare con el de la solucion original. Igual que en swap."""
+        m = self.model
+        self.cohortes_desde_bloque = False
+        if not hasattr(m, "Rc_L") or os.path.exists(os.path.join(str(folder), "Rc_L.json")):
+            return
+        self.cohortes_desde_bloque = True
+        R = {y: int(round(0.0 if m.R[y].value is None else float(m.R[y].value))) for y in m.years}
+        for (c, y) in m.coh_L_rep:
+            m.Rc_L[c, y].set_value(R[y], skip_validation=True)
+        print(f"OK Cohortes desde una solucion de capacidad unica: reemplazo de todas las cohortes en "
+              f"{[y for y, r in R.items() if r] or 'ningun año'}")
 
     def _load_y_warmstart(self, y_init_path):
         if not y_init_path:

@@ -125,7 +125,13 @@ def main():
         costo0, completo0, e0 = bd.cargar_incumbente(vec0)
         print(f"[LS] incumbente pulido {costo0:,.2f} (esperado "
               f"{'-' if esperado is None else f'{esperado:,.2f}'})", flush=True)
-        if esperado is not None and abs(costo0 - esperado) > 1e-6 * abs(esperado):
+        if getattr(om, "cohortes_desde_bloque", False):
+            # Solucion del modelo de capacidad unica (Nested Benders) llevada a
+            # cohortes: otro objetivo (valor residual, baterias de los LHD), el
+            # esperado no se compara.
+            print(f"[LS] incumbente de capacidad unica llevado a cohortes: costo con cohortes "
+                  f"{costo0:,.2f} (el esperado es del otro modelo, no se compara)", flush=True)
+        elif esperado is not None and abs(costo0 - esperado) > 1e-6 * abs(esperado):
             print("[LS] ABORTA: el incumbente no se reconstruye bien")
             return 1
     elif a.solo_mejorar:
@@ -141,7 +147,9 @@ def main():
         ls.mejorar_ub([float(x) for x in a.mejora.split(",")])
         resumen = {"ub_inicial": costo0, "ub_final": bd.UB, "tiempo_total_s": time.time() - t0,
                    "args": vars(a)}
-        if bd.UB < costo0 * (1 - 1e-7):
+        if bd.UB < costo0 * (1 - 1e-7) or getattr(om, "cohortes_desde_bloque", False):
+            # Con un incumbente de capacidad unica llevado a cohortes se escribe
+            # siempre: es la unica solucion con las variables de cohortes.
             resumen["solucion"] = escribir(bd.mejor_vec)
         with open(os.path.join(a.out, "resumen.json"), "w", encoding="utf-8") as f:
             json.dump(resumen, f, indent=2, default=str)
@@ -176,7 +184,10 @@ def main():
         ls.mejorar_ub([float(x) for x in a.mejora.split(",")])
         print(f"[LS] mejorar UB ({time.time() - t0:.0f}s): {ub_bc:,.2f} -> {bd.UB:,.2f}", flush=True)
 
-    if bd.mejor_vec is not None and bd.UB < costo0 * (1 - 1e-7):
+    if bd.mejor_vec is not None and (bd.UB < costo0 * (1 - 1e-7)
+                                     or getattr(om, "cohortes_desde_bloque", False)):
+        # Con un incumbente de capacidad unica llevado a cohortes se escribe
+        # siempre: es la unica solucion con las variables de cohortes.
         destino = escribir(bd.mejor_vec)
         print(f"[LS] UB mejorada {costo0:,.2f} -> {bd.UB:,.2f}; JSON en {destino}", flush=True)
 
