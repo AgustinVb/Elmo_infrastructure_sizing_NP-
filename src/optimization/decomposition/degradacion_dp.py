@@ -65,6 +65,11 @@ def parametros_desde(ms, ts, tope=None):
     if tope is not None:
         p_max = min(p_max, tope * len(est))
     r = float(bd.get_discount_rate())
+    # Compras y reemplazos se pagan al inicio del año (ObjectiveRules._df_inicio):
+    # exponente pos-1, salvo ELMO_INVERSION_FIN_ANIO=1 (convencion anterior). La
+    # DP solo tiene compras, asi que el factor comun no cambia sus decisiones.
+    from src.optimization.functions import inversion_fin_de_anio
+    desplaz = 1 if inversion_fin_de_anio() else 0
     return {
         "years": years,
         "n_lhd": n_lhd,
@@ -77,7 +82,7 @@ def parametros_desde(ms, ts, tope=None):
         "c_carg": float(ms.chargers.get_charger_cost()) + min(float(st.get_c_charger_space(k)) for k in est),
         "c_repl": float(bd.get_c_bat_replace()),
         "r": r,
-        "desc": {y: 1.0 / (1.0 + r) ** (i + 1) for i, y in enumerate(years)},
+        "desc": {y: 1.0 / (1.0 + r) ** (i + desplaz) for i, y in enumerate(years)},
         "por_nave": por_nave,
         "max_naves": max_naves,
         "p_max": p_max,

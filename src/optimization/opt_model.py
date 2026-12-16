@@ -270,6 +270,20 @@ class OptModel(object):
             "b_bb":     ["y", "s"],
             "nt_bb":    ["y", "s"],
             "w_bb":     ["y", "s"],
+            # Reemplazo por cohortes (ELMO_COHORTES)
+            "cS_L":     ["c", "y"],
+            "cE_L":     ["c", "y"],
+            "Rc_L":     ["c", "y"],
+            "om_L":     ["c", "y"],
+            "cS_P":     ["p", "y"],
+            "cE_P":     ["p", "y"],
+            "Rc_P":     ["p", "y"],
+            "om_P":     ["p", "y"],
+            "ZP":       ["p", "y"],
+            "a_P":      ["p"],
+            "bit_P":    ["p", "b"],
+            "piR":      ["p", "y", "b"],
+            "piT":      ["p", "b"],
             # Nivel de duracion de la carga (ELMO_CARGA_CAPACIDAD_REAL)
             "u_tc":     ["y", "d", "l"],
         }
@@ -422,6 +436,38 @@ class OptModel(object):
 
         self.has_warm_start = total_loaded > 0
         print(f"OK Warm start completo desde '{folder}': {total_loaded} valores cargados, {total_skipped} omitidos")
+        self._completar_cohortes(folder)
+
+    def _completar_cohortes(self, folder):
+        """Modelo con cohortes (ELMO_COHORTES=1) cargando una solucion: las
+        variables del pool por cohorte (a_P, bit_P) salen de las compras
+        (Delta_N_batteries). Si la solucion es del modelo de capacidad UNICA (sin
+        Rc_L.json: Nested Benders, corridas anteriores), su reemplazo R[y] en
+        bloque se lleva a todas las cohortes (Rc = R[y]): con la misma operacion
+        es factible, porque las cohortes que entraron despues estan mas nuevas
+        que la capacidad unica. El costo cambia (valor residual, baterias de los
+        LHD): self.cohortes_desde_bloque avisa que no se compare con el de la
+        solucion original."""
+        m = self.model
+        self.cohortes_desde_bloque = False
+        if not hasattr(m, "Rc_L"):
+            return
+        val = lambda v: 0.0 if v.value is None else float(v.value)
+        pool = {p: int(round(sum(val(m.Delta_N_batteries[k, p]) for k in m.stations_set))) for p in m.years}
+        for p, n in pool.items():
+            m.a_P[p].set_value(1 if n >= 1 else 0, skip_validation=True)
+            for b in m.coh_bits:
+                m.bit_P[p, b].set_value((n >> b) & 1, skip_validation=True)
+        if os.path.exists(os.path.join(str(folder), "Rc_L.json")):
+            return
+        self.cohortes_desde_bloque = True
+        R = {y: int(round(val(m.R[y]))) for y in m.years}
+        for (c, y) in m.coh_L_rep:
+            m.Rc_L[c, y].set_value(R[y], skip_validation=True)
+        for (p, y) in m.coh_P_rep:
+            m.Rc_P[p, y].set_value(R[y], skip_validation=True)
+        print(f"OK Cohortes desde una solucion de capacidad unica: reemplazo de todas las cohortes en "
+              f"{[y for y, r in R.items() if r] or 'ningun año'}; pool comprado {pool}")
 
     def _load_y_warmstart(self, y_init_path):
         if not y_init_path:

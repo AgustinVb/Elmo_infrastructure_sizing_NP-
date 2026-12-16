@@ -223,6 +223,20 @@ class Printer:
             "R":          ["y"],
             "b_bar":      ["y"],
             "CumS":       ["y"],
+            # Reemplazo por cohortes (ELMO_COHORTES)
+            "cS_L":     ["c", "y"],
+            "cE_L":     ["c", "y"],
+            "Rc_L":     ["c", "y"],
+            "om_L":     ["c", "y"],
+            "cS_P":     ["p", "y"],
+            "cE_P":     ["p", "y"],
+            "Rc_P":     ["p", "y"],
+            "om_P":     ["p", "y"],
+            "ZP":       ["p", "y"],
+            "a_P":      ["p"],
+            "bit_P":    ["p", "b"],
+            "piR":      ["p", "y", "b"],
+            "piT":      ["p", "b"],
         }
         self.var_axis_order: Dict[str, List[str]] = {
             "Z":          ["i", "y", "d", "t"],
@@ -257,6 +271,20 @@ class Printer:
             "R":          ["y"],
             "b_bar":      ["y"],
             "CumS":       ["y"],
+            # Reemplazo por cohortes (ELMO_COHORTES)
+            "cS_L":     ["c", "y"],
+            "cE_L":     ["c", "y"],
+            "Rc_L":     ["c", "y"],
+            "om_L":     ["c", "y"],
+            "cS_P":     ["p", "y"],
+            "cE_P":     ["p", "y"],
+            "Rc_P":     ["p", "y"],
+            "om_P":     ["p", "y"],
+            "ZP":       ["p", "y"],
+            "a_P":      ["p"],
+            "bit_P":    ["p", "b"],
+            "piR":      ["p", "y", "b"],
+            "piT":      ["p", "b"],
         }
 
         self.float_tol: float = 1e-9

@@ -1089,7 +1089,7 @@ class NestedBendersSolver(object):
         # informe (es el costo hundido de la nave preasignada).
         inv_estaciones = sum(
             value(model.station_cost_k[k]) * value(model.Delta_X[k, y])
-            * value(report.objective_rules._discount_factor(model, y))
+            * value(report.objective_rules._df_inicio(model, y))
             for k in model.stations_set for y in self.years
         )
         comparable = costo_total
