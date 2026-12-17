@@ -82,6 +82,7 @@ def investment_breakdown(root):
     stations = sorted(set(dx_k) | set(dba_k) | set(dch_k) | set(dbt_k))
     years_sorted = c._get_years_sorted(params)
     discount_r = c._get_discount_rate(params) if c._has_degradation_data(params) else 0.0
+    inicio = c.inversion_al_inicio(root)   # convencion de la solucion (costos_modelo.json)
 
     out = {"cost_stations": 0.0, "cost_bays": 0.0,
            "cost_chargers": 0.0, "cost_batteries": 0.0}
@@ -95,7 +96,7 @@ def investment_breakdown(root):
 
         for y in years_sorted:
             yk = str(y)
-            df = c._year_discount_factor(discount_r, y, years_sorted)
+            df = c._inv_discount_factor(discount_r, y, years_sorted, inicio)
             out["cost_stations"] += c_station * dx_k.get(k, {}).get(yk, 0.0) * df
             out["cost_bays"] += (c_bay + c_crane) * dba_k.get(k, {}).get(yk, 0.0) * df
             out["cost_chargers"] += (charger_cost + c_char_sp) * dch_k.get(k, {}).get(yk, 0.0) * df

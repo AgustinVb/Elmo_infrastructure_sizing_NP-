@@ -16,13 +16,16 @@
 #
 # Esquema por trabajo (12 h en total, gap 1 %):
 #   BS: corte de cargas -> Nested Benders iteracion 0 (cota operacional + trayectoria
-#       reparada con la DP; modelo SIN cohortes, solo para el incumbente) -> L-shaped
-#       CON cohortes desde ese incumbente (las horas que queden) -> validacion en el
-#       monolitico -> parameters + consumer + desglose_costos.
-#   OB: Nested Benders 1 iteracion (cota operacional + primer forward; SIN cohortes) ->
-#       L-shaped CON cohortes -> parameters + consumer + desglose_costos.
-# El incumbente del NB (capacidad unica) se lleva a cohortes con Rc = R[y] (factible);
-# su costo cambia, por eso el L-shaped no lo compara con el UB del NB.
+#       reparada con la DP) -> L-shaped desde ese incumbente (las horas que queden) ->
+#       validacion en el monolitico -> parameters + consumer + desglose_costos.
+#   OB: Nested Benders 1 iteracion (cota operacional + primer forward) -> L-shaped ->
+#       validacion en el monolitico -> parameters + consumer + desglose_costos.
+# Todo con cohortes (ELMO_COHORTES=1), tambien el Nested Benders (2026-12-17: bloques
+# anuales con las cohortes de su año y su capacidad como estado entre años): los tres
+# algoritmos optimizan el mismo modelo, y el L-shaped verifica que el incumbente del NB
+# cueste en el monolitico lo mismo que reporto el NB (--ub_esperado). El corte de cargas
+# por LHD se calcula sin cohortes (solo usa la capacidad sin reemplazo de la cohorte mas
+# antigua, que con la flota constante de la mina modelo sigue viva todo el horizonte).
 #
 # Dos ranuras (una por socket, taskset) toman trabajos de una cola compartida, los
 # largos primero. Cada paso se reintenta hasta 3 veces si el proceso muere (codigo
@@ -49,7 +52,7 @@ TRABAJOS=${TRABAJOS:-"BS:5 OB:5 BS:4 OB:4 BS:8 OB:8 BS:7 OB:7 BS:2 OB:2 BS:6 OB:
 
 export PYTHONIOENCODING=utf-8
 # Convenciones del modelo: las por defecto (ver functions.py). ELMO_COHORTES se activa
-# solo en el L-shaped y en el post-proceso.
+# en cada paso (NB, L-shaped, validacion y post-proceso), no en el corte de cargas.
 unset ELMO_COHORTES ELMO_INVERSION_FIN_ANIO ELMO_SEGUNDA_VIDA_USD_KWH ELMO_POT_MIN_CARGA ELMO_CARGA_MIN
 
 # Numeracion de la tesis (cola_tesis_swap.sh / cola_tesis_ob_v4.sh). BS 4 y 5: con 1C si
@@ -127,7 +130,7 @@ campo() {  # campo <json> <clave>
   [ -f $1 ] && $PY -c "import json,sys;v=json.load(open(sys.argv[1])).get(sys.argv[2]);print('' if v is None else repr(v))" "$1" "$2" | tr -d '\r'
 }
 
-# NB (modelo sin cohortes). Devuelve 0 si dejo incumbente.
+# NB (con cohortes). Devuelve 0 si dejo incumbente.
 nb() {  # nb <T> <repo> <datos> <R> <cpus>
   local T=$1 REPO=$2 DAT=$3 R=$4 CPUS=$5
   if [ -n "$(ub_nb $R/benders.log)" ] && [ -f $R/benders/X.json ]; then return 0; fi
@@ -145,8 +148,8 @@ nb() {  # nb <T> <repo> <datos> <R> <cpus>
     if [ -f $R/corte_cargas_lhd.json ]; then EXTRA="$EXTRA --corte_cargas_lhd $R/corte_cargas_lhd.json"
     else msg "$TAG" "corte_cargas_op fallo (ver corte_cargas_op.log): NB sin el corte"; fi
   fi
-  msg "$TAG" "Nested Benders ($([ $T = BS ] && echo 'iteracion 0 + DP' || echo '1 iteracion'), modelo sin cohortes)"
-  reintentar $R/benders.log bash -c "cd $REPO && taskset -c $CPUS $PY -u setup.py --data_folder $DAT \
+  msg "$TAG" "Nested Benders ($([ $T = BS ] && echo 'iteracion 0 + DP' || echo '1 iteracion'), con cohortes)"
+  reintentar $R/benders.log bash -c "cd $REPO && ELMO_COHORTES=1 taskset -c $CPUS $PY -u setup.py --data_folder $DAT \
       --output_folder $R/benders --max_hours $HORAS $NB_COMUN $EXTRA"
   echo $(horas_desde $t0) > $R/nb_horas.txt
   [ -n "$(ub_nb $R/benders.log)" ] && [ -f $R/benders/X.json ]
@@ -179,9 +182,9 @@ correr() {  # correr <BS|OB> <n> <cpus>
   local resto=$($PY -c "print(round(max($MIN_LS, $HORAS - $nbh), 2))")
   local FL=""; [ $T = OB ] && FL=$FLAGS_OB
 
-  # L-shaped con cohortes desde el incumbente del NB.
+  # L-shaped desde el incumbente del NB (mismo modelo: compara su costo con --ub_esperado).
   if [ ! -f $R/lshaped/resumen.json ]; then
-    msg "$TAG" "NB: UB $ub (sin cohortes, $nbh h); L-shaped con cohortes $resto h, capacidad station_1>=${cap:-1}"
+    msg "$TAG" "NB: UB $ub ($nbh h); L-shaped $resto h, capacidad station_1>=${cap:-1}"
     mkdir -p $R/lshaped
     reintentar $R/lshaped.log bash -c "cd $REPO && ELMO_COHORTES=1 taskset -c $CPUS $PY -u lshaped.py \
         --data_folder $DAT $FL --n_years 10 --solucion $R/benders --ub_esperado $ub --out $R/lshaped \
@@ -190,12 +193,17 @@ correr() {  # correr <BS|OB> <n> <cpus>
   local sol=$R/lshaped/solucion ubf=$(campo $R/lshaped/resumen.json ub_final)
   if [ ! -d $sol ] || [ -z "$ubf" ]; then msg "$TAG" "el L-shaped no dejo solucion/ ni resumen.json (ver lshaped.log)"; return; fi
 
-  # Validacion (solo swap tiene --solo_validar) y post-proceso, con cohortes.
+  # Validacion en el monolitico (las dos ramas tienen --solo_validar) y post-proceso, con cohortes.
   local val="-"
   if [ $T = BS ]; then
     (cd $REPO && ELMO_COHORTES=1 taskset -c $CPUS $PY -u lshaped.py --data_folder $DAT --n_years 10 --solucion $sol \
         --ub_esperado $ubf --out $R/lshaped/validacion --solo_validar --cpu 4) > $R/lshaped/validacion.log 2>&1
-    val=$(grep -a 'VALIDADA\|ABORTA' $R/lshaped/validacion.log | tail -1 | cut -c1-120)
+  else
+    (cd $REPO && ELMO_COHORTES=1 taskset -c $CPUS $PY -u lshaped.py --data_folder $DAT $FL --n_years 10 --solucion $sol \
+        --ub_esperado $ubf --out $R/lshaped/validacion --solo_validar --cpu 4) > $R/lshaped/validacion.log 2>&1
+  fi
+  val=$(grep -a 'VALIDADA\|ABORTA' $R/lshaped/validacion.log | tail -1 | cut -c1-120)
+  if [ $T = BS ]; then
     (cd $REPO && ELMO_COHORTES=1 $PY -u escribir_parameters.py --n_years 10 $DAT $sol) > $R/escribir_parameters.log 2>&1
     (cd $REPO && ELMO_COHORTES=1 $PY -u desglose_costos.py --n_years 10 $DAT $sol) > $R/desglose_costos.log 2>&1
   else

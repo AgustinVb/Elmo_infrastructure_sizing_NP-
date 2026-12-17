@@ -108,8 +108,32 @@ ENERGY_DEGRADATION_VARS = ("EnergyConsumed", "N_ciclos", "N_total", "w_deg", "D"
 # trasladarlo, el pulido lo decide (un MILP de una sola binaria).
 NOT_TRANSFERRED = set(ENERGY_DEGRADATION_VARS) | {"alpha", "R"}
 
+# Cohortes (ELMO_COHORTES=1): igual que la degradacion, los dias no las ven -- sus
+# restricciones (coh_*) se desactivan y sus variables se fijan -- y no se trasladan:
+# el pulido del bloque anual decide los reemplazos por cohorte (Rc_*) y a_P/bit_P
+# salen de las compras del pool, que si se trasladan. Las copias heredadas (cEh_*,
+# aPh, bitPh) quedan libres: las fija su igualdad con el estado heredado.
+COHORT_VARS = ("cS_L", "cE_L", "cS_P", "cE_P", "Rc_L", "Rc_P", "om_L", "om_P",
+               "a_P", "bit_P", "ZP", "piR", "piT")
+NOT_TRANSFERRED |= set(COHORT_VARS)
 
-def _fix_capacity_to_heritage(model, year):
+
+def _neutralize_cohorts(model):
+    if getattr(model, "coh_L", None) is None:
+        return
+    for con in model.component_objects(pyo.Constraint, active=True):
+        if con.name.startswith("coh_"):
+            con.deactivate()
+    for nombre in COHORT_VARS:
+        comp = getattr(model, nombre, None)
+        if comp is None:
+            continue
+        for vd in comp.values():
+            if not vd.fixed:
+                vd.fix(vd.lb if vd.lb is not None else 0.0)
+
+
+def _fix_capacity_to_heritage(model, year, blk=None):
     """Fija b_bar del sub-bloque en la capacidad HEREDADA (D_hat).
 
     Con b_y_link_lower_local / b_y_replace_local, b_bar = D_hat si R = 0 y
@@ -120,12 +144,23 @@ def _fix_capacity_to_heritage(model, year):
 
     Solo se fija si la capacidad heredada esta dentro de [B_L, B_U]: por debajo
     del piso el año necesita reemplazo y se deja libre (el pulido decide R).
-    El primer año no tiene D_hat (b_bar ya viene fijo en la nominal)."""
+    El primer año no tiene D_hat (b_bar ya viene fijo en la nominal).
+
+    Con cohortes la heredada es la de la cohorte mas gastada que sigue del año
+    anterior (YearBlockBuilder.capacidad_heredada_cohortes): sin reemplazos,
+    b_bar <= esa capacidad."""
     b_bar = getattr(model, "b_bar", None)
-    d_hat = getattr(model, "D_hat", None)
-    if b_bar is None or d_hat is None or year not in b_bar or b_bar[year].fixed:
+    if b_bar is None or year not in b_bar or b_bar[year].fixed:
         return
-    cap = value(d_hat)
+    if getattr(model, "coh_L", None) is not None:
+        cap = blk.capacidad_heredada_cohortes() if blk is not None else None
+        if cap is None:
+            return
+    else:
+        d_hat = getattr(model, "D_hat", None)
+        if d_hat is None:
+            return
+        cap = value(d_hat)
     lb, ub = b_bar[year].lb, b_bar[year].ub
     if (lb is not None and cap < lb - 1e-9) or (ub is not None and cap > ub + 1e-9):
         return
@@ -182,7 +217,8 @@ def build_day_block(year_block, day, heritage=None, fixed_shared=None):
                               sense=pyo.minimize)
 
     _neutralize_energy_degradation(m)
-    _fix_capacity_to_heritage(m, year_block.year)
+    _neutralize_cohorts(m)
+    _fix_capacity_to_heritage(m, year_block.year, blk)
     _inherit_bounds(year_block.model, m)
     if fixed_shared:
         fix_shared(m, fixed_shared)

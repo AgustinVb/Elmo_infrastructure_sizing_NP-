@@ -303,7 +303,9 @@ def infraestructura(sol, years, swap, n_lhd):
             filas.append({"Estación": k, "Año": y, "Estaciones": sx.get(y, 0.0), "Naves": sn.get(y, 0.0),
                           "Cargadores": sc.get(y, 0.0), "Baterías pool": sb.get(y, 0.0),
                           "Módulos subestación": float(ssee.get(k, 0.0))})
-    flota = por_anio(J("n_battery_fleet.json"), "y") if swap else {y: float(n_lhd) for y in years}
+    # OB: una bateria por LHD ACTIVO del año (n_lhd por año, de n_elhd_bd), no la flota completa.
+    flota = por_anio(J("n_battery_fleet.json"), "y") if swap else \
+        {y: float(n_lhd.get(y, 0.0) if isinstance(n_lhd, dict) else n_lhd) for y in years}
     ppot = por_anio(J("P_pot.json"), "y")
     tot = []
     for y in years:
@@ -451,7 +453,10 @@ def procesar(tasa):
         r["costos"]["OB comparable"] = con_lp(ob_modelo, lp_ob)
         r["lp"]["ob"] = lp_ob
         r["deg"]["OB"] = degradacion_consumer(texto_o, o["consumer"])
-        r["infra"]["OB"] = infraestructura(sol_o, years, False, len(params_o.get("lhd_set") or []))
+        nb = (params_o.get("n_elhd_bd") or {}).get("_1") or {}
+        r["infra"]["OB"] = infraestructura(sol_o, years, False,
+                                           {int(float(y)): float(v) for y, v in nb.items()} if nb
+                                           else len(params_o.get("lhd_set") or []))
         r["despacho"]["ob"] = despacho_solucion(sol_o, years, T, dias_o)
         r["esc_dt_ob"] = float(params_o["scaling_factor_op_cost"]) * float(params_o["delta_t"])
         r["dias_ob"] = dias_o

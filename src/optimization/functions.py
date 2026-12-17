@@ -275,8 +275,11 @@ def inversion_fin_de_anio():
 # con V2v = valor de segunda vida en el piso (SEGUNDA_VIDA_USD_KWH * b_max). Se
 # acredita al reemplazar (inicio del año), al salir con su LHD (inicio del año) y
 # al final del horizonte. La bateria original de cada LHD se cobra al entrar el LHD.
-# Solo en el modelo completo (monolitico y L-shaped); los bloques anuales del
-# Nested Benders siguen con la capacidad unica (is_decomposed_block).
+# Vale en el modelo completo (monolitico y L-shaped) y en los bloques anuales del
+# Nested Benders (2026-12-17): ahi cada bloque tiene las cohortes de SU año, y la
+# capacidad de fin de año de cada cohorte y las compras del pool (a_P, bit_P) pasan
+# al año siguiente como estado (copias cEh_*, aPh, bitPh; ver _variables_cohortes y
+# YearBlockBuilder._add_cohort_states).
 def cohortes_activas():
     return os.environ.get("ELMO_COHORTES", "0") in ("1", "true", "True")
 
@@ -507,21 +510,52 @@ class OptRules(object):
         return sorted(self.time_series.years)[0]
 
     def usa_cohortes(self):
-        """Reemplazo por cohortes (ELMO_COHORTES=1) en el modelo completo; los
-        bloques anuales de la descomposicion siguen con la capacidad unica."""
-        return (cohortes_activas() and self.mine_system.battery_degradation is not None
-                and not self.is_decomposed_block)
+        """Reemplazo por cohortes (ELMO_COHORTES=1), en el modelo completo y en los
+        bloques anuales de la descomposicion."""
+        return cohortes_activas() and self.mine_system.battery_degradation is not None
 
     def datos_cohortes(self, model):
-        """Cohortes de LHD (cohortes_lhd) de la flota swap activa del modelo, y los
-        años del horizonte. Se calcula una vez por modelo."""
+        """Cohortes de LHD (cohortes_lhd) de la flota swap activa del HORIZONTE
+        COMPLETO y sus años, tambien en un bloque de un solo año (las cohortes y su
+        historia son del horizonte). Misma cuenta que OptParameters.n_active_slhd.
+        Se calcula una vez por modelo."""
         cache = getattr(model, "_datos_cohortes", None)
         if cache is None:
-            serie = {y: int(pyo.value(model.n_active_slhd[y])) for y in model.years}
+            na = self.time_series.mapper['NodeAssignment']
+            slhd = set(model.slhd_set)
+            años = sorted(self.time_series.years)
+            serie = {y: len(set(na.loc[na['year'] == y, 'elhd_name']) & slhd) for y in años}
             L, X, entradas = cohortes_lhd(serie)
-            cache = {"L": L, "X": X, "entradas": entradas, "years": sorted(model.years)}
+            cache = {"L": L, "X": X, "entradas": entradas, "years": años}
             model._datos_cohortes = cache
         return cache
+
+    # Accesos de las cohortes que miran a otro año: en el modelo completo son las
+    # variables del modelo; en un bloque anual (el año y-1 o el de compra p no esta
+    # en model.years), las copias heredadas cEh_*, aPh y bitPh.
+    def _coh_prev_year(self, model, y):
+        años = self.datos_cohortes(model)["years"]
+        return años[años.index(y) - 1]
+
+    def _coh_cE_prev(self, model, fam, c, y):
+        """Capacidad de la cohorte c (familia 'L' o 'P') al final de y-1."""
+        yp = self._coh_prev_year(model, y)
+        if yp in model.years:
+            return getattr(model, f"cE_{fam}")[c, yp]
+        return getattr(model, f"cEh_{fam}")[c]
+
+    def _coh_a(self, model, p):
+        return model.a_P[p] if p in model.years else model.aPh[p]
+
+    def _coh_bit(self, model, p, b):
+        return model.bit_P[p, b] if p in model.years else model.bitPh[p, b]
+
+    def _coh_comprado(self, model, p):
+        """Baterias del pool compradas el año p: las compras del año si p esta en el
+        modelo, si no su expansion binaria heredada (= compras, por coh_bits_def)."""
+        if p in model.years:
+            return sum(model.Delta_N_batteries[k, p] for k in model.stations_set)
+        return sum(2 ** b * model.bitPh[p, b] for b in model.coh_bits)
 
     def create_pyo_object(self, object_type, model, object_name, sets, rule, domain=pyo.Reals):
         start = time.time()
@@ -1570,11 +1604,21 @@ class BoundRules(OptRules):
         om_* = Rc * cE[y-1] (capacidad que se retira al reemplazar). Pool: a_P[p] = 1
         si se compraron baterias el año p, bit_P su expansion binaria (para los
         productos cantidad x capacidad), ZP = Rc_P * cantidad, piR = bit * om_P y
-        piT = bit * cE_P del ultimo año (valor residual)."""
+        piT = bit * cE_P del ultimo año (valor residual).
+
+        En un bloque anual de la descomposicion (model.years = {y}) los indices se
+        restringen a ese año: las cohortes vivas en y, a_P/bit_P solo de las compras
+        de y y piT solo en el bloque del ultimo año (sobre todas las compras). Lo que
+        viene de antes entra por copias (cEh_L, cEh_P, aPh, bitPh) que el bloque
+        liga al estado heredado. Las expresiones coh_x* (en todo modelo con
+        cohortes) dan ese estado al final de cada año sobre indices GLOBALES --
+        cohortes que no existen ese año valen 0 --, que es lo que piden los
+        enlaces de la descomposicion (YearBlockBuilder._add_cohort_states)."""
         dc = self.datos_cohortes(model)
         años = dc["years"]
-        pares_L = sorted(dc["L"])
-        pares_P = [(p, y) for p in años for y in años if y >= p]
+        en = set(model.years)
+        pares_L = sorted(par for par in dc["L"] if par[1] in en)
+        pares_P = [(p, y) for p in años for y in años if y >= p and y in en]
         rep_L = [(c, y) for (c, y) in pares_L if y > c]
         rep_P = [(p, y) for (p, y) in pares_P if y > p]
         n_bits = max(1, int(math.ceil(math.log2(N_max + 1)))) if N_max > 0 else 1
@@ -1584,6 +1628,12 @@ class BoundRules(OptRules):
         model.coh_P_rep = pyo.Set(dimen=2, initialize=rep_P, ordered=True)
         model.coh_bits = pyo.Set(initialize=list(range(n_bits)), ordered=True)
         model.coh_Pmax = pyo.Param(initialize=N_max, mutable=False)
+        # Indices globales del estado de cohortes, y compras con piT (ultimo año).
+        model.coh_glob_L = pyo.Set(initialize=sorted(dc["entradas"]), ordered=True)
+        model.coh_glob_P = pyo.Set(initialize=años, ordered=True)
+        model.coh_glob_bits = pyo.Set(dimen=2, initialize=[(p, b) for p in años for b in range(n_bits)],
+                                      ordered=True)
+        model.coh_piT_years = pyo.Set(initialize=(años if años[-1] in en else []), ordered=True)
 
         model.cS_L = pyo.Var(model.coh_L, domain=pyo.NonNegativeReals, bounds=(B_L, B_U))
         model.cE_L = pyo.Var(model.coh_L, domain=pyo.NonNegativeReals, bounds=(B_L, B_U))
@@ -1597,7 +1647,8 @@ class BoundRules(OptRules):
         model.bit_P = pyo.Var(model.years, model.coh_bits, domain=pyo.Binary)
         model.ZP = pyo.Var(model.coh_P_rep, domain=pyo.NonNegativeReals, bounds=(0, N_max))
         model.piR = pyo.Var(model.coh_P_rep, model.coh_bits, domain=pyo.NonNegativeReals, bounds=(0, B_U))
-        model.piT = pyo.Var(model.years, model.coh_bits, domain=pyo.NonNegativeReals, bounds=(0, B_U))
+        model.piT = pyo.Var(model.coh_piT_years, model.coh_bits, domain=pyo.NonNegativeReals,
+                            bounds=(0, B_U))
         # Al entrar la cohorte esta nueva.
         for (c, y) in pares_L:
             if y == c:
@@ -1605,6 +1656,33 @@ class BoundRules(OptRules):
         for (p, y) in pares_P:
             if y == p:
                 model.cS_P[p, y].fix(B_U)
+
+        # Bloque anual que no es el primero: copias del estado heredado (capacidad de
+        # fin del año anterior de cada cohorte y compras del pool de años previos).
+        # Las liga a sus parametros heredados YearBlockBuilder (link_coh*).
+        primero = años[0]
+        if self.is_decomposed_block and primero not in en:
+            model.cEh_L = pyo.Var(model.coh_glob_L, domain=pyo.NonNegativeReals, bounds=(0, B_U))
+            model.cEh_P = pyo.Var(model.coh_glob_P, domain=pyo.NonNegativeReals, bounds=(0, B_U))
+            model.aPh = pyo.Var(model.coh_glob_P, domain=pyo.NonNegativeReals, bounds=(0, 1))
+            model.bitPh = pyo.Var(model.coh_glob_bits, domain=pyo.NonNegativeReals, bounds=(0, 1))
+
+        # Estado de fin de año sobre indices globales (0 si la cohorte no existe).
+        def _xL(m, c, y):
+            return m.cE_L[c, y] if (c, y) in m.coh_L else 0.0
+
+        def _xP(m, p, y):
+            return m.cE_P[p, y] if (p, y) in m.coh_P else 0.0
+
+        def _xA(m, p, y):
+            return self._coh_a(m, p) if p <= y else 0.0
+
+        def _xB(m, p, b, y):
+            return self._coh_bit(m, p, b) if p <= y else 0.0
+        model.coh_xL = pyo.Expression(model.coh_glob_L, model.years, rule=_xL)
+        model.coh_xP = pyo.Expression(model.coh_glob_P, model.years, rule=_xP)
+        model.coh_xA = pyo.Expression(model.coh_glob_P, model.years, rule=_xA)
+        model.coh_xB = pyo.Expression(model.coh_glob_bits, model.years, rule=_xB)
 
 from src.optimization.functions import OptRules
 import pyomo.environ as pyo
@@ -2752,9 +2830,14 @@ class ConstraintRules(OptRules):
         gam = model.gamma_coef * ESCALA_UNIDADES["N_ciclos"]
         B_L, B_U = value(model.B_L), value(model.B_U)
         Pmax = value(model.coh_Pmax)
-        prev = self._prev_year
         bits = list(model.coh_bits)
         T = dc["years"][-1]
+        # Lo que mira a otro año pasa por los accesos de OptRules: en un bloque
+        # anual son las copias del estado heredado.
+        cEp = lambda m, fam, c, y: self._coh_cE_prev(m, fam, c, y)
+        aP = lambda m, p: self._coh_a(m, p)
+        bitP = lambda m, p, b: self._coh_bit(m, p, b)
+        compra = lambda m, p: self._coh_comprado(m, p)
 
         # Desgaste del año.
         model.coh_fade_L = pyo.Constraint(model.coh_L, rule=lambda m, c, y:
@@ -2769,15 +2852,15 @@ class ConstraintRules(OptRules):
         # fraccional tenia om = B_U*Rc (se acreditaba como nueva la bateria retirada)
         # y recuperaba capacidad gratis. Mas fuerte que cS <= cE[y-1] + (B_U-B_L)*Rc.
         model.coh_link_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
-                                          m.cS_L[c, y] <= m.cE_L[c, prev(y)] + B_U * m.Rc_L[c, y] - m.om_L[c, y])
+                                          m.cS_L[c, y] <= cEp(m, "L", c, y) + B_U * m.Rc_L[c, y] - m.om_L[c, y])
         model.coh_lower_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
-                                           m.cS_L[c, y] >= m.cE_L[c, prev(y)] - B_U * m.Rc_L[c, y])
+                                           m.cS_L[c, y] >= cEp(m, "L", c, y) - B_U * m.Rc_L[c, y])
         model.coh_repl_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
                                           m.cS_L[c, y] >= B_U * m.Rc_L[c, y])
         model.coh_link_P = pyo.Constraint(model.coh_P_rep, rule=lambda m, p, y:
-                                          m.cS_P[p, y] <= m.cE_P[p, prev(y)] + B_U * m.Rc_P[p, y] - m.om_P[p, y])
+                                          m.cS_P[p, y] <= cEp(m, "P", p, y) + B_U * m.Rc_P[p, y] - m.om_P[p, y])
         model.coh_lower_P = pyo.Constraint(model.coh_P_rep, rule=lambda m, p, y:
-                                           m.cS_P[p, y] >= m.cE_P[p, prev(y)] - B_U * m.Rc_P[p, y])
+                                           m.cS_P[p, y] >= cEp(m, "P", p, y) - B_U * m.Rc_P[p, y])
         model.coh_repl_P = pyo.Constraint(model.coh_P_rep, rule=lambda m, p, y:
                                           m.cS_P[p, y] >= B_U * m.Rc_P[p, y])
 
@@ -2789,7 +2872,7 @@ class ConstraintRules(OptRules):
         model.coh_bits_def = pyo.Constraint(model.years, rule=lambda m, p:
                                             self.pool_comprado(m, p) == sum(2 ** b * m.bit_P[p, b] for b in bits))
         model.coh_piso_P = pyo.Constraint(model.coh_P, rule=lambda m, p, y:
-                                          m.cE_P[p, y] >= B_L * m.a_P[p])
+                                          m.cE_P[p, y] >= B_L * aP(m, p))
 
         # Operacion con la cohorte mas gastada (en el primer año b_bar y la cohorte
         # que entra estan fijos en b_max: fila trivial, se omite).
@@ -2799,20 +2882,19 @@ class ConstraintRules(OptRules):
             return m.b_bar[y] <= m.cS_L[c, y]
         model.coh_oper_L = pyo.Constraint(model.coh_L, rule=_oper_L)
         model.coh_oper_P = pyo.Constraint(model.coh_P, rule=lambda m, p, y:
-                                          m.b_bar[y] <= m.cS_P[p, y] + B_U * (1 - m.a_P[p]))
+                                          m.b_bar[y] <= m.cS_P[p, y] + B_U * (1 - aP(m, p)))
 
         # om = Rc * cE[y-1] (capacidad retirada al reemplazar): envolvente de
         # McCormick con cE[y-1] en [lo, B_U] (la cápsula convexa, Rc es binaria).
         def _om(fam, lo):
-            om, cE, R = (getattr(model, f"om_{fam}"), getattr(model, f"cE_{fam}"),
-                         getattr(model, f"Rc_{fam}"))
+            om, R = getattr(model, f"om_{fam}"), getattr(model, f"Rc_{fam}")
             idx = getattr(model, f"coh_{fam}_rep")
             setattr(model, f"coh_om1_{fam}", pyo.Constraint(idx, rule=lambda m, c, y:
-                                                             om[c, y] <= cE[c, prev(y)] - lo * (1 - R[c, y])))
+                                                             om[c, y] <= cEp(m, fam, c, y) - lo * (1 - R[c, y])))
             setattr(model, f"coh_om2_{fam}", pyo.Constraint(idx, rule=lambda m, c, y:
                                                              om[c, y] <= B_U * R[c, y]))
             setattr(model, f"coh_om3_{fam}", pyo.Constraint(idx, rule=lambda m, c, y:
-                                                             om[c, y] >= cE[c, prev(y)] - B_U * (1 - R[c, y])))
+                                                             om[c, y] >= cEp(m, fam, c, y) - B_U * (1 - R[c, y])))
             setattr(model, f"coh_om4_{fam}", pyo.Constraint(idx, rule=lambda m, c, y:
                                                              om[c, y] >= lo * R[c, y]))
         _om("L", B_L)
@@ -2820,25 +2902,35 @@ class ConstraintRules(OptRules):
 
         # ZP = Rc_P * compras del pool (baterias del pool reemplazadas).
         model.coh_zp1 = pyo.Constraint(model.coh_P_rep, rule=lambda m, p, y:
-                                       m.ZP[p, y] <= self.pool_comprado(m, p))
+                                       m.ZP[p, y] <= compra(m, p))
         model.coh_zp2 = pyo.Constraint(model.coh_P_rep, rule=lambda m, p, y:
                                        m.ZP[p, y] <= Pmax * m.Rc_P[p, y])
         model.coh_zp3 = pyo.Constraint(model.coh_P_rep, rule=lambda m, p, y:
-                                       m.ZP[p, y] >= self.pool_comprado(m, p) - Pmax * (1 - m.Rc_P[p, y]))
+                                       m.ZP[p, y] >= compra(m, p) - Pmax * (1 - m.Rc_P[p, y]))
 
-        # piR = bit * om_P, piT = bit * cE_P[., T].
+        # piR = bit * om_P, piT = bit * cE_P[., T] (piT solo en el modelo que
+        # tiene el ultimo año).
         model.coh_piR1 = pyo.Constraint(model.coh_P_rep, model.coh_bits, rule=lambda m, p, y, b:
                                         m.piR[p, y, b] <= m.om_P[p, y])
         model.coh_piR2 = pyo.Constraint(model.coh_P_rep, model.coh_bits, rule=lambda m, p, y, b:
-                                        m.piR[p, y, b] <= B_U * m.bit_P[p, b])
+                                        m.piR[p, y, b] <= B_U * bitP(m, p, b))
         model.coh_piR3 = pyo.Constraint(model.coh_P_rep, model.coh_bits, rule=lambda m, p, y, b:
-                                        m.piR[p, y, b] >= m.om_P[p, y] - B_U * (1 - m.bit_P[p, b]))
-        model.coh_piT1 = pyo.Constraint(model.years, model.coh_bits, rule=lambda m, p, b:
+                                        m.piR[p, y, b] >= m.om_P[p, y] - B_U * (1 - bitP(m, p, b)))
+        # Desigualdad valida (2026-12-17): capacidad retirada del pool <= B_U x
+        # baterias reemplazadas. Con enteras, sum 2^b piR = compras*Rc*cE[y-1] <=
+        # B_U*compras*Rc = B_U*ZP. En la relajacion LP, con Rc_P fraccional, ZP
+        # podia quedar en 0 (zp3 no ata) mientras piR acreditaba hasta
+        # compras*B_U*Rc: valor residual sin pagar el reemplazo (~1,4 M por año en
+        # la cota de los cortes del Nested Benders). Con esta fila el credito de un
+        # reemplazo no supera su costo (V2v ZP + k (B_U - B_L) ZP = c_bat ZP).
+        model.coh_piR_zp = pyo.Constraint(model.coh_P_rep, rule=lambda m, p, y:
+                                          sum(2 ** b * m.piR[p, y, b] for b in bits) <= B_U * m.ZP[p, y])
+        model.coh_piT1 = pyo.Constraint(model.coh_piT_years, model.coh_bits, rule=lambda m, p, b:
                                         m.piT[p, b] <= m.cE_P[p, T])
-        model.coh_piT2 = pyo.Constraint(model.years, model.coh_bits, rule=lambda m, p, b:
-                                        m.piT[p, b] <= B_U * m.bit_P[p, b])
-        model.coh_piT3 = pyo.Constraint(model.years, model.coh_bits, rule=lambda m, p, b:
-                                        m.piT[p, b] >= m.cE_P[p, T] - B_U * (1 - m.bit_P[p, b]))
+        model.coh_piT2 = pyo.Constraint(model.coh_piT_years, model.coh_bits, rule=lambda m, p, b:
+                                        m.piT[p, b] <= B_U * bitP(m, p, b))
+        model.coh_piT3 = pyo.Constraint(model.coh_piT_years, model.coh_bits, rule=lambda m, p, b:
+                                        m.piT[p, b] >= m.cE_P[p, T] - B_U * (1 - bitP(m, p, b)))
 
         # R[y] agregado (1 si se reemplaza alguna cohorte con baterias ese año;
         # lo leen la DP del L-shaped y los reportes) y Z_repl[y] = baterias
@@ -2847,7 +2939,7 @@ class ConstraintRules(OptRules):
         rep_P = list(model.coh_P_rep)
         model.coh_R_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y: m.R[y] >= m.Rc_L[c, y])
         model.coh_R_P = pyo.Constraint(model.coh_P_rep, rule=lambda m, p, y:
-                                       m.R[y] >= m.Rc_P[p, y] + m.a_P[p] - 1)
+                                       m.R[y] >= m.Rc_P[p, y] + aP(m, p) - 1)
 
         def _R_ub(m, y):
             terms = ([m.Rc_L[c, y2] for (c, y2) in rep_L if y2 == y]
@@ -3568,12 +3660,13 @@ class ObjectiveRules(OptRules):
         """Baterias originales de los LHD (cohortes L), cobradas al inicio del
         año en que entra cada LHD. Constante (la flota es dato): no cambia
         decisiones, completa la cuenta de baterias para que el valor residual
-        acredite lo que se cobro. Solo con cohortes."""
+        acredite lo que se cobro. Solo con cohortes (en un bloque anual, las que
+        entran ese año)."""
         if not self.usa_cohortes():
             return 0
         dc = self.datos_cohortes(model)
         return sum(n * model.c_bat_replace * self._df_inicio(model, c)
-                   for c, n in dc["entradas"].items())
+                   for c, n in dc["entradas"].items() if c in model.years)
 
     def _valor_bateria(self, model):
         """(V2v, k): valor de una bateria retirada = V2v + k (cap - B_L), lineal
@@ -3589,17 +3682,19 @@ class ObjectiveRules(OptRules):
         reemplazar una cohorte (inicio del año, capacidad del final del anterior),
         al salir con su LHD (inicio del año) y al final del horizonte (todas las
         que quedan, final del ultimo año). Con partes=True devuelve
-        {'reemplazo', 'salida', 'final'}. Solo con cohortes."""
+        {'reemplazo', 'salida', 'final'}. Solo con cohortes. En un bloque anual,
+        lo del año del bloque (el final, solo en el del ultimo año), con la
+        capacidad y las compras de años anteriores tomadas de las copias
+        heredadas (accesos _coh_*)."""
         if not self.usa_cohortes():
             return {"reemplazo": 0, "salida": 0, "final": 0} if partes else 0
         dc = self.datos_cohortes(model)
         Lc, X = dc["L"], dc["X"]
         T = dc["years"][-1]
-        prev = lambda y: dc["years"][dc["years"].index(y) - 1]
         V2v, k = self._valor_bateria(model)
         B_L = value(model.B_L)
         pot = {b: 2 ** b for b in model.coh_bits}
-        comprado = lambda p: sum(model.Delta_N_batteries[kk, p] for kk in model.stations_set)
+        comprado = lambda p: self._coh_comprado(model, p)
         reemplazo = (
             sum(self._df_inicio(model, y) * Lc[(c, y)]
                 * (V2v * model.Rc_L[c, y] + k * (model.om_L[c, y] - B_L * model.Rc_L[c, y]))
@@ -3608,14 +3703,14 @@ class ObjectiveRules(OptRules):
                   * (V2v * model.ZP[p, y]
                      + k * (sum(pot[b] * model.piR[p, y, b] for b in model.coh_bits) - B_L * model.ZP[p, y]))
                   for (p, y) in model.coh_P_rep))
-        salida = sum(self._df_inicio(model, y) * x * (V2v + k * (model.cE_L[c, prev(y)] - B_L))
-                     for (c, y), x in X.items())
+        salida = sum(self._df_inicio(model, y) * x * (V2v + k * (self._coh_cE_prev(model, "L", c, y) - B_L))
+                     for (c, y), x in X.items() if y in model.years)
         dfT = self._discount_factor(model, T)
         final = dfT * (
             sum(Lc[(c, y)] * (V2v + k * (model.cE_L[c, y] - B_L)) for (c, y) in model.coh_L if y == T)
             + sum(V2v * comprado(p)
                   + k * (sum(pot[b] * model.piT[p, b] for b in model.coh_bits) - B_L * comprado(p))
-                  for p in model.years))
+                  for p in model.coh_piT_years))
         if partes:
             return {"reemplazo": reemplazo, "salida": salida, "final": final}
         return reemplazo + salida + final

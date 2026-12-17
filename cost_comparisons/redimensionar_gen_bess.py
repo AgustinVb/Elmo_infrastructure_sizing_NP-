@@ -70,8 +70,13 @@ def carga_de_solucion(leer, years, T):
             for y in years for d in DIAS}
 
 
-def redimensionar(p, carga, series=False, H_fijo=None):
+def redimensionar(p, carga, series=False, H_fijo=None, inicio=False):
     """LP de generacion + BESS + red para la carga {(y, d): array kW}.
+
+    inicio: convencion de descuento de la solucion (consumer.inversion_al_inicio):
+    True paga la inversion de G_g y H al inicio del primer año (modelo desde
+    2026-12-16), False al final (soluciones anteriores). La operacion, la punta y
+    el valor residual van siempre al final del año.
 
     p: parameters.json (dict). Devuelve los seis TERMINOS en USD (VP), su "suma",
     la potencia instalada por tecnologia "G_kw" y las unidades de BESS "H"; con
@@ -97,7 +102,8 @@ def redimensionar(p, carga, series=False, H_fijo=None):
 
     def neto(vida):  # _net_investment_factor de functions.py
         res = 0.0 if vida <= 0 else 1.0 - len(years) / vida
-        return df[years[0]] - res * df[years[-1]]
+        pago = df[years[0]] * (1.0 + float(p["discount_rate"])) if inicio else df[years[0]]
+        return pago - res * df[years[-1]]
 
     m = gp.Model()
     m.Params.OutputFlag = 0
@@ -193,13 +199,16 @@ def redimensionar(p, carga, series=False, H_fijo=None):
 
 if __name__ == "__main__":
     from ajuste_energia_swap import ajustar
+    sys.path.insert(0, str(HERE.parent))
+    import consumer as c
     sol = Path(sys.argv[1])
     params = json.loads((sol / "parameters.json").read_text(encoding="utf-8"))
+    ini = c.inversion_al_inicio(sol)
     T = len(params["time_intervals_set"])
     years = sorted(int(y) for y in params["years"])
     leer = lambda n: json.loads((sol / n).read_text(encoding="utf-8")) if (sol / n).exists() else {}
-    mod = redimensionar(params, carga_de_solucion(leer, years, T))
-    real = redimensionar(params, {k: v["dem_aj"] for k, v in ajustar(sol)[0].items()})
+    mod = redimensionar(params, carga_de_solucion(leer, years, T), inicio=ini)
+    real = redimensionar(params, {k: v["dem_aj"] for k, v in ajustar(sol)[0].items()}, inicio=ini)
     for nombre, r in (("carga del modelo", mod), ("carga real", real)):
         print("{:17s} {:,.0f} USD | ".format(nombre, r["suma"])
               + ", ".join("{} {:,.0f}".format(k, r[k]) for k in TERMINOS)

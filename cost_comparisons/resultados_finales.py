@@ -44,8 +44,17 @@ ON-BOARD. Las mismas soluciones y la misma lectura que comparar_swap_ob_v4.py
 mismo commit, para graficos e infraestructura). El costo comparable de OB pasa
 por el mismo LP con su propia carga.
 
-    python cost_comparisons/resultados_finales.py [--jobs 8] [--sin_json_plotter]
-        [--solo_json_plotter]
+VERSION COHORTES (--version cohortes). La campaña de campana_cohortes.sh (modelo con
+cohortes, inversion al inicio del año y valor residual de las baterias): swap y OB
+del disco de los dos repos (<repo>/output/.../casos_finales_cohortes/<caso>/:
+lshaped/solucion, lshaped/resumen.json con UB y LB, consumer.log). Los costos de
+cada lado son los del consumer, que reproduce el objetivo del modelo
+(costos_modelo.json, tabla CONTROL CONTRA EL MODELO); suman ademas las baterias
+originales de los LHD y restan el valor residual de las retiradas (bajo el cero en
+los graficos). Todo se escribe en cost_comparisons/resultados_finales_cohortes/.
+
+    python cost_comparisons/resultados_finales.py [--version v4|cohortes] [--jobs 8]
+        [--sin_json_plotter] [--solo_json_plotter]
 """
 import argparse
 import importlib.util
@@ -67,8 +76,9 @@ import numpy as np
 import pandas as pd
 
 from ajuste_energia_swap import ajustar
-from comparar_swap_ob_v4 import (CASOS as CASOS_V4, HERE, REPO_ROOT, STACK_ORDER, V4,
-                                 con_lp, lado_ob, lado_swap, miles, reconciliar,
+import consumer as cons
+from comparar_swap_ob_v4 import (CASOS as CASOS_V4, CREDITOS, DATOS_OB, HERE, REPO_ROOT, STACK_ORDER, V4,
+                                 apilar, con_lp, eje_costos, lado_ob, lado_swap, miles, reconciliar,
                                  redimensionado_ob)
 from plot_despacho_det import DIAS_CON_CARGO, intervalos_punta
 from plot_despacho_swap_vs_ob_v4 import dibujar as dibujar_despacho
@@ -91,6 +101,56 @@ FINALES = {
     "7": (B + "/zona_norte/1C/RED_GEN_BESS", "lshaped_A3", "base_norte_1C_RED_GEN_BESS"),
     "8": (B + "/zona_norte/2C/RED_GEN_BESS", "lshaped_A4", "base_norte_2C_RED_GEN_BESS"),
 }
+FINALES_V4 = dict(FINALES)
+
+# Version cohortes: la numeracion y las carpetas de campana_cohortes.sh (SW_CASOS /
+# OB_CASOS). BS 4 y 5 pasan a 1C si el NB no encontro solucion con 0,5C (USAR_ALT).
+V_COH = "output/Resultados_finales_tesis/Mina_modelo/casos_finales_cohortes"
+OB_COH = {"1": B + "/zona_norte/05C/P_red", "2": B + "/zona_norte/05C/P_red_gen_bat",
+          "3": B + "/zona_norte/05C/P_red_gen", "4": E + "/zona_norte/1C/P_red",
+          "5": E + "/zona_norte/1C/P_red_gen_bat", "6": B + "/zona_centro/05C/P_red_gen_bat",
+          "7": B + "/zona_norte/1C/P_red_gen_bat", "8": B + "/zona_norte/2C/P_red_gen_bat"}
+ALT_COH = {"4": E + "/zona_norte/1C/RED", "5": E + "/zona_norte/1C/RED_GEN_BESS"}
+VERSION = "v4"
+XLSX = "resumen_swap_vs_ob_v4.xlsx"
+
+
+def configurar(version):
+    """Apunta FINALES, OUT y el Excel a la version de resultados (v4 o cohortes)."""
+    global VERSION, OUT, XLSX, FINALES
+    VERSION = version
+    if version == "v4":
+        OUT, XLSX, FINALES = HERE / "resultados_finales", "resumen_swap_vs_ob_v4.xlsx", dict(FINALES_V4)
+        return
+    OUT, XLSX = HERE / "resultados_finales_cohortes", "resumen_swap_vs_ob_cohortes.xlsx"
+    FINALES = {}
+    for k, (caso, _sub, nombre) in FINALES_V4.items():
+        if k in ALT_COH and (REPO_ROOT / V_COH / caso / "USAR_ALT").exists():
+            caso = ALT_COH[k]
+        FINALES[k] = (caso, "lshaped", nombre)
+
+
+def rutas(clave):
+    """(cfg swap, cfg OB, ref OB) del caso: v4 con OB de git, cohortes con OB del disco."""
+    caso_dir, sub, _ = FINALES[clave]
+    if VERSION == "v4":
+        base = "{}/{}/{}".format(V4, caso_dir, sub)
+        ub = json.loads((REPO_ROOT / base / "resumen.json").read_text())["ub_final"]
+        return ({"sol": base + "/solucion", "consumer": base + "/consumer.log", "ub": ub},
+                CASOS_V4[clave]["ob"], OB_REF)
+    base = "{}/{}".format(V_COH, caso_dir)
+    rs = REPO_ROOT / base / "lshaped" / "resumen.json"
+    oc = OB_COH[clave]
+    rs_ob = OB_REPO / V_COH / oc / "lshaped" / "resumen.json"
+    for f in (rs, rs_ob):
+        if not f.exists():
+            raise SystemExit("caso {}: falta {} (la campaña no termino ese caso)".format(clave, f))
+    return ({"sol": base + "/lshaped/solucion", "consumer": base + "/consumer.log",
+             "ub": json.loads(rs.read_text())["ub_final"]},
+            {"caso": "{}/{}".format(V_COH, oc), "sol": "lshaped/solucion",
+             "datos": "{}/{}/elmo_data.xlsx".format(DATOS_OB, oc),
+             "ub": json.loads(rs_ob.read_text())["ub_final"], "ub_fuente": "L-shaped"},
+            None)
 
 ETIQUETAS = {
     "cost_stations": "Estaciones", "cost_bays": "Naves", "cost_chargers": "Cargadores",
@@ -98,7 +158,8 @@ ETIQUETAS = {
     "gen_inv_cost": "Inversión generación", "gen_op_cost": "O&M generación",
     "bess_inv_cost": "Inversión BESS", "bess_op_cost": "O&M BESS",
     "peak_power_cost": "Potencia punta", "grid_energy_cost": "Energía de red",
-    "battery_replace_cost": "Reemplazo baterías", "penalty_cost": "Penalidad",
+    "battery_replace_cost": "Reemplazo baterías", "battery_initial_cost": "Baterías originales LHD",
+    "battery_residual_credit": "Valor residual baterías (crédito)", "penalty_cost": "Penalidad",
     "total_cost": "COSTO TOTAL",
 }
 COLOR_SWAP, COLOR_OB = "#1F77B4", "#ED7D31"
@@ -160,8 +221,13 @@ def infraestructura(sol, years, swap, params):
     x, ch = por_anio(J("X.json"), *st), por_anio(J("N_chargers.json"), *st)
     naves = por_anio(J("N_bays.json"), *st) if swap else ch   # OB: una nave por cargador
     pool = por_anio(J("N_batteries.json"), *st) if swap else {y: 0.0 for y in years}
-    flota = por_anio(J("n_battery_fleet.json"), "y") if swap else \
-        {y: float(len(params.get("lhd_set") or [])) for y in years}
+    if swap:
+        flota = por_anio(J("n_battery_fleet.json"), "y")
+    else:   # OB: una bateria por LHD ACTIVO ese año (n_elhd_bd), no la flota completa
+        nb = params.get("n_elhd_bd") or {}
+        nb = nb.get("_1", nb) if isinstance(nb, dict) else {}
+        flota = ({int(float(y)): float(v) for y, v in nb.items()} if nb else
+                 {y: float(len(params.get("lhd_set") or [])) for y in years})
     ppot = por_anio(J("P_pot.json"), "y")
     filas = [{"Año": y, "Estaciones": x.get(y, 0.0), "Naves": naves.get(y, 0.0),
               "Cargadores": ch.get(y, 0.0), "Baterías pool": pool.get(y, 0.0),
@@ -211,6 +277,9 @@ def despacho_lp(lp, T):
 
 
 def mejor_lb(caso_dir):
+    if VERSION != "v4":
+        d = json.loads((REPO_ROOT / V_COH / caso_dir / "lshaped" / "resumen.json").read_text())
+        return (float(d["lb_final"]) if d.get("lb_final") is not None else float("nan"), "lshaped")
     lbs = []
     for r in sorted((REPO_ROOT / V4 / caso_dir).glob("lshaped_A[234]/resumen.json")):
         d = json.loads(r.read_text())
@@ -222,10 +291,8 @@ def mejor_lb(caso_dir):
 # --------------------------------------------------------------- calculo --
 def procesar(clave):
     caso_dir, sub, nombre = FINALES[clave]
-    base = "{}/{}/{}".format(V4, caso_dir, sub)
-    ub = json.loads((REPO_ROOT / base / "resumen.json").read_text())["ub_final"]
-    cfg = {"sol": base + "/solucion", "consumer": base + "/consumer.log", "ub": ub}
-    ob_cfg = CASOS_V4[clave]["ob"]
+    cfg, ob_cfg, ob_ref = rutas(clave)
+    ub = cfg["ub"]
     print("[{}] swap {} | OB {}/{}".format(clave, cfg["sol"], ob_cfg["caso"], ob_cfg["sol"]), flush=True)
 
     c_s, inv_s, deg_s, ub_s, flota, aj, redim, params = lado_swap(cfg)
@@ -235,9 +302,9 @@ def procesar(clave):
     energia_aj["total_cost"] = modelo["total_cost"] - modelo["grid_energy_cost"] + aj["central"]
     swap_aj = con_lp(modelo, redim["lp_carga_real"])
 
-    c_o, inv_o, deg_o, ub_o, n_lhd, ub_fuente = lado_ob(ob_cfg, OB_REF)
+    c_o, inv_o, deg_o, ub_o, n_lhd, ub_fuente = lado_ob(ob_cfg, ob_ref)
     ob_modelo = reconciliar("OB " + clave, c_o, inv_o, ub_o)
-    redim_ob = redimensionado_ob(ob_cfg, OB_REF, params, ob_modelo)
+    redim_ob = redimensionado_ob(ob_cfg, ob_ref, params, ob_modelo)
     ob = con_lp(ob_modelo, redim_ob["lp_carga_ob"])
 
     # Series para los graficos y la hoja de energia (el ajuste y el LP otra vez,
@@ -249,9 +316,10 @@ def procesar(clave):
     T = len(params["time_intervals_set"])
     dt, esc = float(params["delta_t"]), float(params["scaling_factor_op_cost"])
     out_aj, _ = ajustar(sol_s)
-    lp = redimensionar(params, {k: v["dem_aj"] for k, v in out_aj.items()}, series=True)
+    lp = redimensionar(params, {k: v["dem_aj"] for k, v in out_aj.items()}, series=True,
+                       inicio=cons.inversion_al_inicio(sol_s))
     lp_ob = redimensionar(params, carga_de_solucion(lambda n: leer_json(sol_o, n), years, T),
-                          series=True)
+                          series=True, inicio=cons.inversion_al_inicio(sol_o))
     for nombre_lp, a, b in (("swap", lp, redim["lp_carga_real"]), ("OB", lp_ob, redim_ob["lp_carga_ob"])):
         if abs(a["suma"] - b["suma"]) > 1e-3:
             raise SystemExit("caso {}: el LP con series de {} no reproduce el redimensionamiento".format(
@@ -271,7 +339,7 @@ def procesar(clave):
     return {
         "clave": clave, "nombre": nombre, "titulo": CASOS_V4[clave]["titulo"],
         "swap_sol": cfg["sol"], "swap_consumer": cfg["consumer"],
-        "ob_sol": "{}:{}/{}".format(OB_REF, ob_cfg["caso"], ob_cfg["sol"]),
+        "ob_sol": "{}:{}/{}".format(ob_ref or "disco", ob_cfg["caso"], ob_cfg["sol"]),
         "ob_sol_disco": str(sol_o), "ob_consumer": str(OB_REPO / ob_cfg["caso"] / "consumer.log"),
         "ub": ub, "lb": lb, "lb_fuente": lb_fuente, "ob_ub_fuente": ub_fuente,
         "costos": {"Swap modelo": modelo, "Swap ajuste energía": energia_aj,
@@ -308,7 +376,7 @@ def hojas(res):
         })
         for variante, fila in c.items():
             costos.append({"Caso": int(r["clave"]), "Escenario": r["titulo"], "Variante": variante,
-                           **{ETIQUETAS[k]: fila[k] for k in ETIQUETAS}})
+                           **{ETIQUETAS[k]: fila.get(k, 0.0) for k in ETIQUETAS}})
         for tec in ("Swap", "OB"):
             filas, fijo = r["infra"][tec], r["fijo"][tec]
             serie = lambda col: {f["Año"]: f[col] for f in filas}
@@ -438,9 +506,9 @@ def costos_escenarios(res, claves=None):
             c = por_clave[k]["costos"]["Swap ajustado" if lado == "Swap" else "OB comparable"]
             fila = {"Escenario operacional": "{} {}".format(tec, ESCENARIOS[k][0]), "Tasa de carga": tasa(k),
                     "Potencia por cargador [kW]": potencia_cargador(por_clave[k]), "Zona": zona(k)}
-            for grupo, _, etiqueta in STACK_8_CASOS:
+            for grupo, _, etiqueta in STACK_8_CASOS + CREDITOS:
                 na = no_aplica.get(etiqueta, lambda k, lado: False)(k, lado)
-                fila[etiqueta + " [USD]"] = None if na else sum(c[x] for x in grupo)
+                fila[etiqueta + " [USD]"] = None if na else sum(c.get(x, 0.0) for x in grupo)
             fila["Costo total [USD]"] = c["total_cost"]
             filas.append(fila)
     return _sin_columnas_fijas(pd.DataFrame(filas), claves)
@@ -530,7 +598,10 @@ def escribir_costos_tex(df, path, caso="base norte", caption=None, label=None, c
            "Baterías (pool de swap)": r"Baterías \textit{pool} de \textit{swap}",
            "Generación renovable": r"Genera\-ción renovable", "BESS": "BESS",
            "Potencia punta": "Potencia punta", "Energía de red": "Energía de red",
-           "Reemplazo de baterías": r"Reempla\-zo de baterías", "Costo total": "Costo total"}
+           "Reemplazo de baterías": r"Reempla\-zo de baterías",
+           "Baterías originales de los LHD": r"Baterías originales de los LHD",
+           "Valor residual de baterías (crédito)": r"Valor residual de baterías",
+           "Costo total": "Costo total"}
     _tabla_tex(path, caption or "Costo total del horizonte por escenario y componente, caso {} "
                "[kUSD, valor presente de 10 años].".format(caso), label or "tab:costos-" + caso.replace(" ", "-"),
                [cab[c[:-len(" [USD]")]] for c in cols], df,
@@ -564,7 +635,14 @@ NOTAS = [
                  "por swap), en formato largo. Las de OB vienen del consumer de Elmo_ob."),
     ("Infraestructura", "Evolución 'a → b (año y)'. OB: una nave por cargador; la flota de baterías de "
                         "OB es una por LHD. Subestación: módulos de 500 kW."),
-    ("Descuento", "Valores presentes con year_position 1-indexada, df(y) = 1/(1+r)^y."),
+    ("Descuento", "Valores presentes con year_position 1-indexada. v4: todo con df(y) = 1/(1+r)^y. "
+                  "Cohortes: inversión, reemplazos y baterías originales al inicio del año, "
+                  "1/(1+r)^(y-1); operación, punta y valores residuales al final, 1/(1+r)^y."),
+    ("Baterías (cohortes)", "Versión cohortes: se cobran las baterías originales de cada LHD al entrar, "
+                            "los reemplazos por cohorte y se acredita el valor de las retiradas (al "
+                            "reemplazar, al salir con su LHD y al final del horizonte), lineal entre "
+                            "50 USD/kWh (piso de 80 %) y una nueva. El consumer reproduce el objetivo "
+                            "del modelo término a término (costos_modelo.json)."),
 ]
 
 
@@ -605,24 +683,15 @@ def figura_costos(r, out_png):
     filas = [r["costos"][v] for v in variantes]
     xs = np.arange(len(filas))
     tot = np.array([f["total_cost"] for f in filas]) / 1000.0
-    ymax = tot.max() * 1.12
+    bruto = np.array([sum(f.get(k, 0.0) for c, _, _ in STACK_ORDER for k in c) for f in filas]) / 1000.0
+    ymax = bruto.max() * 1.12
     fig, ax = plt.subplots(figsize=(7, 5.2))
-    bottom = np.zeros(len(filas))
-    for claves, color, etiqueta in STACK_ORDER:
-        vals = np.array([sum(f[k] for k in claves) for f in filas]) / 1000.0
-        if not np.any(vals > 0):
-            continue
-        ax.bar(xs, vals, 0.65, bottom=bottom, color=color, label=etiqueta, edgecolor="black", linewidth=0.5)
-        for xi, v, b0 in zip(xs, vals, bottom):
-            if v >= 0.03 * ymax:
-                ax.text(xi, b0 + v / 2, miles(v), ha="center", va="center", fontsize=8, color="white",
-                        fontweight="bold", path_effects=[pe.withStroke(linewidth=1.6, foreground="#111")])
-        bottom += vals
-    for xi, t in zip(xs, tot):
-        ax.text(xi, t + 0.01 * ymax, miles(t), ha="center", va="bottom", fontsize=10, fontweight="bold")
+    tope, fondo = apilar(ax, xs, filas, 0.65, rotulo=0.03 * ymax)
+    for xi, top, t in zip(xs, tope, tot):
+        ax.text(xi, top + 0.01 * ymax, miles(t), ha="center", va="bottom", fontsize=10, fontweight="bold")
     ax.set_xticks(xs)
     ax.set_xticklabels(["BS ajustado", "On-board"])
-    ax.set_ylim(0, ymax)
+    eje_costos(ax, tope, fondo, margen=1.12)
     ax.set_ylabel("Costo total [kUSD, VP 10 años]")
     ax.set_title("Caso {}: {}\nBS ajustado vs on-board: {:+.2%}".format(
         r["clave"], r["titulo"], tot[0] / tot[1] - 1), fontsize=11)
@@ -1750,6 +1819,7 @@ STACK_8_CASOS = [
     (("bess_inv_cost", "bess_op_cost"), "#A9D18E", "BESS"),
     (("peak_power_cost",), "#BF8F00", "Potencia punta"),
     (("grid_energy_cost",), "#ED7D31", "Energía de red"),
+    (("battery_initial_cost",), "#7030A0", "Baterías originales de los LHD"),
     (("battery_replace_cost",), "#C00000", "Reemplazo de baterías"),
 ]
 
@@ -1787,22 +1857,16 @@ def _barras_costo(barras, grupos, out_png, titulo, tamano, y_grupo=-0.09):
     grupos: [(x, rotulo del grupo)] bajo los rotulos de las barras."""
     xs = np.array([b[0] for b in barras])
     tot = np.array([b[2]["total_cost"] for b in barras]) / 1000.0
-    ymax = tot.max() * 1.08
     fig, ax = plt.subplots(figsize=tamano)
-    bottom = np.zeros(len(barras))
-    for claves, color, etiqueta in STACK_8_CASOS:
-        vals = np.array([sum(b[2][k] for k in claves) for b in barras]) / 1000.0
-        if not np.any(vals > 0):
-            continue
-        ax.bar(xs, vals, 0.8, bottom=bottom, color=color, label=etiqueta, edgecolor="black", linewidth=0.5)
-        bottom += vals
-    for xi, t in zip(xs, tot):
-        ax.text(xi, t + 0.01 * ymax, miles(t), ha="center", va="bottom", fontsize=8, fontweight="bold")
+    tope, fondo = apilar(ax, xs, [b[2] for b in barras], 0.8, orden=STACK_8_CASOS)
+    ymax = tope.max() * 1.08
+    for xi, top, t in zip(xs, tope, tot):
+        ax.text(xi, top + 0.01 * ymax, miles(t), ha="center", va="bottom", fontsize=8, fontweight="bold")
     for xg, texto in grupos:
         ax.text(xg, y_grupo, texto, transform=ax.get_xaxis_transform(), ha="center", va="top", fontsize=8)
     ax.set_xticks(xs)
     ax.set_xticklabels([b[1] for b in barras])
-    ax.set_ylim(0, ymax)
+    eje_costos(ax, tope, fondo, margen=1.08)
     ax.set_ylabel("Costo total [kUSD, VP 10 años]")
     ax.set_title(titulo)
     ax.grid(axis="y", alpha=0.3)
@@ -1861,8 +1925,8 @@ def trabajos_json_plotter():
     out = []
     for clave, (caso_dir, sub, nombre) in FINALES.items():
         carpeta = OUT / "caso_{}_{}".format(clave, nombre)
-        ob = CASOS_V4[clave]["ob"]
-        out.append((str(REPO_ROOT / "json_plotter.py"), str(REPO_ROOT / V4 / caso_dir / sub / "solucion"),
+        cfg, ob, _ref = rutas(clave)
+        out.append((str(REPO_ROOT / "json_plotter.py"), str(REPO_ROOT / cfg["sol"]),
                     str(carpeta / "battery_swapping_modelo")))
         out.append((str(OB_REPO / "json_plotter.py"), str(OB_REPO / ob["caso"] / ob["sol"]),
                     str(carpeta / "on_board")))
@@ -1990,13 +2054,15 @@ def escribir_leeme_general(res, path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--version", choices=["v4", "cohortes"], default="v4")
     ap.add_argument("--jobs", type=int, default=8)
-    ap.add_argument("--casos", default=",".join(FINALES))
+    ap.add_argument("--casos", default=None)
     ap.add_argument("--sin_json_plotter", action="store_true")
     ap.add_argument("--solo_json_plotter", action="store_true")
     a = ap.parse_args()
+    configurar(a.version)
     OUT.mkdir(exist_ok=True)
-    claves = a.casos.split(",")
+    claves = a.casos.split(",") if a.casos else list(FINALES)
 
     if not a.solo_json_plotter:
         res = []
@@ -2020,9 +2086,9 @@ def main():
                   "{:+.2f} / {:+.2f}".format(clave, r["ub"], s_a, o_c, s_a / o_c - 1,
                                              r["control_swap"], r["control_ob"]), flush=True)
         try:
-            escribir_excel(res, OUT / "resumen_swap_vs_ob_v4.xlsx")
+            escribir_excel(res, OUT / XLSX)
         except PermissionError:   # abierto en Excel: el resto de las salidas no depende de el
-            print("AVISO: resumen_swap_vs_ob_v4.xlsx esta abierto; no se reescribio", flush=True)
+            print("AVISO: {} esta abierto; no se reescribio".format(XLSX), flush=True)
         if len(res) == len(FINALES):
             figura_escenarios(res, OUT / "costo_total_8_casos.png",
                               "Costo total del horizonte por escenario")

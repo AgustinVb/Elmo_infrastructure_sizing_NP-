@@ -79,6 +79,7 @@ REPO_ROOT = HERE.parent
 sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(HERE))
 
+import consumer as cons                                          # noqa: E402
 from extract_costos_det import investment_breakdown              # noqa: E402
 from redimensionar_gen_bess import (TERMINOS, carga_de_solucion,   # noqa: E402
                                     redimensionar)
@@ -86,6 +87,7 @@ from redimensionar_gen_bess import (TERMINOS, carga_de_solucion,   # noqa: E402
 V4 = "output/Resultados_finales_tesis/Mina_modelo/casos_finales_v4"
 DATOS_SWAP = "data/Tesis_final/Mina_modelo_v4"
 DATOS_OB = "data/Resultados_finales_tesis/Mina_modelo_v4"
+OB_DISCO = REPO_ROOT.parent / "Elmo_ob"   # lado on-board leido del disco (ref=None)
 
 
 def _caso(titulo, swap_caso, swap_sub, ub, ob_caso, ob_sol):
@@ -152,6 +154,13 @@ PATRONES_COSTO = [
     ("penalty_cost", r"penalidad"),
     ("total_cost", r"COSTO TOTAL"),
 ]
+# Filas del modelo con cohortes (2026-12-16); los consumer.log anteriores no las
+# traen (valen 0). El credito se imprime con signo menos y se guarda asi, para que
+# los terminos sumen el COSTO TOTAL.
+PATRONES_OPCIONALES = [
+    ("battery_initial_cost", r"\|\s*Costo bater.{1,3}as originales[^|]*\|\s*([-0-9.]+)\s*\|"),
+    ("battery_residual_credit", r"\|\s*Cr.{1,3}dito valor residual[^|]*\|\s*([-0-9.]+)\s*\|"),
+]
 
 
 def git_bytes(ref, ruta):
@@ -174,7 +183,35 @@ def costos_consumer(texto, origen):
         if not m:
             raise SystemExit("{}: no encuentro '{}' en la tabla COSTOS".format(origen, clave))
         out[clave] = float(m.group(m.lastindex))
+    for clave, patron in PATRONES_OPCIONALES:
+        m = re.search(patron, bloque)
+        out[clave] = float(m.group(1)) if m else 0.0
     return out
+
+
+def leer_ob(ref, ruta):
+    """Bytes de un archivo de on-board: de git (`git show ref:ruta`) o, con
+    ref=None, del disco de ../Elmo_ob (campaña con cohortes)."""
+    if ref is None:
+        p = OB_DISCO / ruta
+        if not p.exists():
+            raise SystemExit("falta {}".format(p))
+        return p.read_bytes()
+    return git_bytes(ref, ruta)
+
+
+def existe_ob(ref, ruta):
+    if ref is None:
+        return (OB_DISCO / ruta).exists()
+    return subprocess.run(["git", "cat-file", "-e", "{}:{}".format(ref, ruta)], cwd=REPO_ROOT,
+                          capture_output=True).returncode == 0
+
+
+def convencion_ob(ref, sol):
+    """(inversion al inicio del año, costos_modelo.json o None) de una solucion OB."""
+    ruta = sol + "/costos_modelo.json"
+    cm = json.loads(leer_ob(ref, ruta)) if existe_ob(ref, ruta) else None
+    return bool(cm) and not cm.get("convenciones", {}).get("inversion_fin_de_anio", True), cm
 
 
 def degradacion_consumer(texto, origen):
@@ -275,9 +312,10 @@ def redimensionado_swap(sol, params, costos, ajuste):
     resto de la solucion fijo. Antes, el control con la carga del modelo."""
     years, T = _dims(params)
     root = REPO_ROOT / sol
+    ini = cons.inversion_al_inicio(root)
     leer = lambda n: json.loads((root / n).read_text(encoding="utf-8")) if (root / n).exists() else {}
-    lp_modelo = redimensionar(params, carga_de_solucion(leer, years, T))
-    lp_real = redimensionar(params, {k: v["dem_aj"] for k, v in ajuste[0].items()})
+    lp_modelo = redimensionar(params, carga_de_solucion(leer, years, T), inicio=ini)
+    lp_real = redimensionar(params, {k: v["dem_aj"] for k, v in ajuste[0].items()}, inicio=ini)
     return {"lp_carga_modelo": lp_modelo, "lp_carga_real": lp_real,
             "control": controlar("swap " + sol, costos, lp_modelo)}
 
@@ -288,11 +326,9 @@ def redimensionado_ob(cfg, ref, params, costos):
     sol = cfg["caso"] + "/" + cfg["sol"]
 
     def leer(n):
-        r = subprocess.run(["git", "show", "{}:{}/{}".format(ref, sol, n)], cwd=REPO_ROOT,
-                           capture_output=True)
-        return json.loads(r.stdout) if r.returncode == 0 else {}
+        return json.loads(leer_ob(ref, sol + "/" + n)) if existe_ob(ref, sol + "/" + n) else {}
     years, T = _dims(params)
-    lp = redimensionar(params, carga_de_solucion(leer, years, T))
+    lp = redimensionar(params, carga_de_solucion(leer, years, T), inicio=convencion_ob(ref, sol)[0])
     return {"lp_carga_ob": lp, "control": controlar("OB " + sol, costos, lp)}
 
 
@@ -325,12 +361,15 @@ def energia_justa_swap(root, red_modelo, ajuste=None):
 
 
 def lado_ob(cfg, ref):
-    texto = git_bytes(ref, cfg["caso"] + "/consumer.log").decode("utf-8", errors="replace")
+    """ref: rama de git de on-board, o None para leer del disco de ../Elmo_ob. cfg
+    puede traer "ub" (UB del L-shaped de la campaña con cohortes, de resumen.json)."""
+    texto = leer_ob(ref, cfg["caso"] + "/consumer.log").decode("utf-8", errors="replace")
     costos = costos_consumer(texto, cfg["caso"] + "/consumer.log")
-    tiene_cert = subprocess.run(["git", "cat-file", "-e", "{}:{}/certificado.log".format(
-        ref, cfg["caso"])], cwd=REPO_ROOT, capture_output=True).returncode == 0
-    if tiene_cert:
-        cert = git_bytes(ref, cfg["caso"] + "/certificado.log").decode("utf-8", errors="replace")
+    tiene_cert = "ub" not in cfg and existe_ob(ref, cfg["caso"] + "/certificado.log")
+    if "ub" in cfg:
+        ub, ub_fuente = float(cfg["ub"]), cfg.get("ub_fuente", "L-shaped")
+    elif tiene_cert:
+        cert = leer_ob(ref, cfg["caso"] + "/certificado.log").decode("utf-8", errors="replace")
         m = re.findall(r"\[cert\] UB ([0-9,.]+)", cert)
         if not m:
             raise SystemExit(cfg["caso"] + ": certificado.log sin linea '[cert] UB'")
@@ -338,7 +377,7 @@ def lado_ob(cfg, ref):
     else:   # OB 1C base y escalado: sin certificado en carga_ob_multiaño
         ub, ub_fuente = costos["total_cost"], "consumer (sin certificado)"
 
-    xls = pd.ExcelFile(io.BytesIO(git_bytes(ref, cfg["datos"])))
+    xls = pd.ExcelFile(io.BytesIO(leer_ob(ref, cfg["datos"])))
     st, ch = xls.parse("stations"), xls.parse("chargers")
     r = parametro(xls.parse("BatteryDegradation"), "discount_rate")
     c_fijo, c_nave = parametro(st, "c_fixed"), parametro(st, "c_bays")
@@ -347,9 +386,11 @@ def lado_ob(cfg, ref):
         raise SystemExit(cfg["datos"] + ": max_chargers_per_bay != 1, no hay una nave por cargador")
 
     sol = cfg["caso"] + "/" + cfg["sol"]
-    dx = serie(json.loads(git_bytes(ref, sol + "/Delta_X.json")), "k", "station_1", "y")
-    dc = serie(json.loads(git_bytes(ref, sol + "/Delta_N_chargers.json")), "k", "station_1", "y")
-    df = {y: 1.0 / (1.0 + r) ** y for y in range(1, 11)}
+    dx = serie(json.loads(leer_ob(ref, sol + "/Delta_X.json")), "k", "station_1", "y")
+    dc = serie(json.loads(leer_ob(ref, sol + "/Delta_N_chargers.json")), "k", "station_1", "y")
+    # Inversion al inicio del año (modelo con cohortes) o al final (soluciones anteriores).
+    inicio, _cm = convencion_ob(ref, sol)
+    df = {y: 1.0 / (1.0 + r) ** (y - 1 if inicio else y) for y in range(1, 11)}
     inv = {"cost_stations": sum(c_fijo * v * df[y] for y, v in dx.items()),
            "cost_bays": sum(c_nave * v * df[y] for y, v in dc.items()),
            "cost_chargers": sum((c_cargador + c_espacio) * v * df[y] for y, v in dc.items()),
@@ -357,7 +398,16 @@ def lado_ob(cfg, ref):
     if abs(sum(inv.values()) - costos["estaciones"]) > TOL_USD:
         raise SystemExit("OB {}: la inversion abierta ({:,.2f}) no reproduce la del consumer "
                          "({:,.2f})".format(sol, sum(inv.values()), costos["estaciones"]))
-    n_lhd = round(costos["battery_replace_cost"] * (1 + r) ** 6 / 299000.0) or None
+    # LHD activos por año (una bateria cada uno): n_elhd_bd del parameters.json de la
+    # solucion; las soluciones v4 en git no lo traen y se deduce del reemplazo del año 6.
+    n_lhd = None
+    if existe_ob(ref, sol + "/parameters.json"):
+        nb = json.loads(leer_ob(ref, sol + "/parameters.json")).get("n_elhd_bd") or {}
+        nb = nb.get("_1", nb) if isinstance(nb, dict) else {}
+        if nb:
+            n_lhd = {int(float(y)): float(v) for y, v in nb.items()}
+    if n_lhd is None:
+        n_lhd = round(costos["battery_replace_cost"] * (1 + r) ** 6 / 299000.0) or None
     return costos, inv, degradacion_consumer(texto, cfg["caso"]), ub, n_lhd, ub_fuente
 
 
@@ -365,8 +415,8 @@ def reconciliar(nombre, costos, inv, ub):
     filas = dict(inv)
     for k in ("substation_cost", "gen_inv_cost", "bess_inv_cost", "peak_power_cost",
               "grid_energy_cost", "gen_op_cost", "bess_op_cost", "battery_replace_cost",
-              "penalty_cost"):
-        filas[k] = costos[k]
+              "penalty_cost", "battery_initial_cost", "battery_residual_credit"):
+        filas[k] = costos.get(k, 0.0)
     suma = sum(filas.values())
     if abs(suma - costos["total_cost"]) > TOL_USD:
         raise SystemExit("{}: los terminos suman {:,.2f} y el consumer da {:,.2f}".format(
@@ -389,8 +439,61 @@ STACK_ORDER = [  # paleta de plot_costo_horizonte_det.py / carga_ob_multiaño
     (("peak_power_cost",), "#BF8F00", "Potencia punta"),
     (("grid_energy_cost",), "#ED7D31", "Energía de red"),
     (("gen_op_cost", "bess_op_cost"), "#FFD966", "O&M generación y BESS"),
+    (("battery_initial_cost",), "#7030A0", "Baterías originales de los LHD"),
     (("battery_replace_cost",), "#C00000", "Reemplazo de baterías"),
 ]
+# Lo que se resta del costo (valor de las baterias retiradas, modelo con cohortes):
+# se dibuja bajo el cero, con trama.
+CREDITOS = [
+    (("battery_residual_credit",), "#A6A6A6", "Valor residual de baterías (crédito)"),
+]
+
+
+def apilar(ax, xs, filas, ancho, orden=STACK_ORDER, rotulo=None, fs=8, lw=0.5):
+    """Barras apiladas de costo [kUSD]: las categorias de orden hacia arriba y los
+    CREDITOS (negativos) bajo el cero. rotulo: umbral en kUSD desde el que se
+    rotula cada segmento (None, sin rotulos). Controla que lo apilado de el
+    total_cost de cada fila y marca ese total neto con una raya negra cuando hay
+    credito. Devuelve (tope, fondo) de cada barra."""
+    arriba, abajo = np.zeros(len(filas)), np.zeros(len(filas))
+
+    def texto(xi, y, v):
+        ax.text(xi, y, miles(v), ha="center", va="center", fontsize=fs, color="white",
+                fontweight="bold", path_effects=[pe.withStroke(linewidth=1.6, foreground="#111")])
+    for claves, color, etiqueta in orden:
+        vals = np.array([sum(f.get(k, 0.0) for k in claves) for f in filas]) / 1000.0
+        if not np.any(vals > 0):
+            continue
+        ax.bar(xs, vals, ancho, bottom=arriba, color=color, label=etiqueta, edgecolor="black", linewidth=lw)
+        for xi, v, b0 in zip(xs, vals, arriba):
+            if rotulo is not None and v >= rotulo:
+                texto(xi, b0 + v / 2, v)
+        arriba += vals
+    for claves, color, etiqueta in CREDITOS:
+        vals = np.array([sum(f.get(k, 0.0) for k in claves) for f in filas]) / 1000.0
+        if not np.any(vals < 0):
+            continue
+        ax.bar(xs, vals, ancho, bottom=abajo, color=color, hatch="//", label=etiqueta,
+               edgecolor="black", linewidth=lw)
+        for xi, v, b0 in zip(xs, vals, abajo):
+            if rotulo is not None and -v >= rotulo:
+                texto(xi, b0 + v / 2, v)
+        abajo += vals
+    tot = np.array([f["total_cost"] for f in filas]) / 1000.0
+    if np.max(np.abs(arriba + abajo - tot)) > 1e-6 * max(1.0, np.abs(tot).max()):
+        raise SystemExit("el apilado no cuadra con total_cost: falta una categoria en el orden")
+    if np.any(abajo < 0):
+        ax.axhline(0, color="black", linewidth=0.8)
+        ax.hlines(tot, xs - ancho / 2, xs + ancho / 2, colors="black", linewidth=2.2, zorder=5,
+                  label="Costo total neto")
+    return arriba, abajo
+
+
+def eje_costos(ax, tope, fondo, margen=1.10):
+    """Limites del eje y para apilar(): hasta el tope mas alto y, si hay creditos,
+    bajo el cero."""
+    lo = min(0.0, float(np.min(fondo))) * 1.15
+    ax.set_ylim(lo, float(np.max(tope)) * margen)
 
 
 def miles(v):
@@ -410,32 +513,19 @@ def figura_costos(res, out_png):
 
     xs = np.array([b[0] for b in barras])
     totales = np.array([b[2]["total_cost"] for b in barras]) / 1000.0
-    ymax = totales.max() * 1.10
     # Achatada para una slide 16:9 (con la leyenda a la derecha queda ~2:1).
     fig, ax = plt.subplots(figsize=(3.0 + 3.6 * len(grupos), 5.0))
-    bottom = np.zeros(len(barras))
-    for claves, color, etiqueta in STACK_ORDER:
-        vals = np.array([sum(b[2][k] for k in claves) for b in barras]) / 1000.0
-        if not np.any(vals > 0):
-            continue
-        ax.bar(xs, vals, 0.72, bottom=bottom, color=color, label=etiqueta,
-               edgecolor="black", linewidth=0.6)
-        for xi, v, b0 in zip(xs, vals, bottom):
-            if v >= 0.022 * ymax:
-                ax.text(xi, b0 + v / 2, miles(v), ha="center", va="center", fontsize=9,
-                        color="white", fontweight="bold",
-                        path_effects=[pe.withStroke(linewidth=1.8, foreground="#111111")])
-        bottom += vals
-    if np.max(np.abs(bottom - totales)) > 1e-6 * totales.max():
-        raise SystemExit("el apilado no cuadra con total_cost: falta una categoria en STACK_ORDER")
+    brutos = np.array([sum(b[2].get(k, 0.0) for c, _, _ in STACK_ORDER for k in c) for b in barras]) / 1000.0
+    ymax = brutos.max() * 1.10
+    tope, fondo = apilar(ax, xs, [b[2] for b in barras], 0.72, rotulo=0.022 * ymax, fs=9, lw=0.6)
 
-    for xi, tot in zip(xs, totales):
-        ax.text(xi, tot + 0.012 * ymax, miles(tot), ha="center", va="bottom",
+    for xi, top, tot in zip(xs, tope, totales):
+        ax.text(xi, top + 0.012 * ymax, miles(tot), ha="center", va="bottom",
                 fontsize=11, fontweight="bold")
     for g in range(len(grupos)):
         s, o = totales[2 * g], totales[2 * g + 1]
         ax.annotate("swap {:+.1%} vs on-board".format(s / o - 1),
-                    xy=(xs[2 * g] + 0.5, max(s, o) + 0.075 * ymax), ha="center",
+                    xy=(xs[2 * g] + 0.5, max(tope[2 * g], tope[2 * g + 1]) + 0.075 * ymax), ha="center",
                     va="bottom", fontsize=9, color="#333333")
 
     ax.set_xticks(xs)
@@ -443,7 +533,7 @@ def figura_costos(res, out_png):
     for xg, titulo in grupos:
         ax.text(xg, -0.15, titulo, transform=ax.get_xaxis_transform(), ha="center",
                 va="top", fontsize=10, fontweight="bold")
-    ax.set_ylim(0, ymax * 1.08)
+    eje_costos(ax, tope, fondo, margen=1.10 * 1.08)
     ax.set_xlim(xs.min() - 0.7, xs.max() + 0.7)
     ax.set_title("Costo total del horizonte (10 años, VP) — battery swapping vs on-board, "
                  "Mina_modelo v4\nswap con la energía real de cada swap y generación/BESS "
@@ -473,7 +563,8 @@ def figura_degradacion(clave, r, out_png, b_max=482.0, frac_piso=0.8):
         (axes[0], r["swap"]["deg"], "Battery swapping — flota {}→{} baterías "
          "(4 en LHD + pool)".format(int(min(flota.values())), int(max(flota.values())))),
         (axes[1], r["ob"]["deg"], "On-board — flota {} baterías (una por LHD)".format(
-            r["ob"]["n_lhd"] or "?")),
+            (lambda n: "{:g}→{:g}".format(min(n.values()), max(n.values())) if isinstance(n, dict)
+             else (n or "?"))(r["ob"]["n_lhd"]))),
     ]
     for ax, deg, titulo in paneles:
         anios = [f[0] for f in deg]

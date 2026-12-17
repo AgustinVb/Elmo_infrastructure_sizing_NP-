@@ -251,8 +251,14 @@ class YearBlockBuilder(object):
         ConstraintRules.build_all_constraints), mas sus dos cotas inferiores
         (b_y_link_lower_local, b_y_replace_local) que la vuelven fisica:
         b_bar_y = D_prev sin reemplazo, b_max_pool con reemplazo.
+
+        Con cohortes (ELMO_COHORTES=1) no hay capacidad unica que enlazar: el
+        estado son las cohortes (ver _add_cohort_states).
         """
         if self.mine_system.battery_degradation is None:
+            return
+        if self.constraint_rules.usa_cohortes():
+            self._add_cohort_states(model)
             return
         y = self.year
 
@@ -294,6 +300,56 @@ class YearBlockBuilder(object):
             "kind": "simple",
         })
 
+    # Estados de las cohortes (ELMO_COHORTES=1): nombre logico, expresion de fin de
+    # año del modelo (functions._variables_cohortes), copia heredada e indices
+    # GLOBALES (los mismos en todos los bloques, como piden cuts.py/passes.py).
+    COHORT_STATES = (
+        ("cohL", "coh_xL", "cEh_L", "coh_glob_L"),       # capacidad de fin de año, LHD
+        ("cohP", "coh_xP", "cEh_P", "coh_glob_P"),       # capacidad de fin de año, pool
+        ("cohA", "coh_xA", "aPh", "coh_glob_P"),         # pool comprado el año p (0/1)
+        ("cohB", "coh_xB", "bitPh", "coh_glob_bits"),    # expansion binaria de esa compra
+    )
+
+    def _add_cohort_states(self, model):
+        """Acople de las cohortes entre años. Cada bloque tiene las cohortes de su
+        año; de los anteriores necesita la capacidad de fin de año de cada cohorte
+        (cadena y valor de las que salen) y las compras del pool (piso, operacion
+        y valor residual de esas baterias). Entran por las copias cEh_L, cEh_P,
+        aPh y bitPh, ligadas aca a los parametros heredados (link_coh*, mismo
+        patron que D_prev / link_D). En el primer año solo se registran, para que
+        extract_state() los reporte.
+
+        No van a la caja de la estabilizacion ("caja": False): como D, son
+        resultado de la degradacion y de las compras, no decisiones propias."""
+        primero = self.year == self._first_year()
+        for state, expr, copia, idx_name in self.COHORT_STATES:
+            index_set = getattr(model, idx_name)
+            link = {"state": state, "state_var": expr, "hat": None, "prev": None,
+                    "index_set": index_set, "kind": "simple", "caja": False}
+            if not primero:
+                hat_name = f"{state}_hat"
+                setattr(model, hat_name, pyo.Param(index_set, initialize=0.0, mutable=True))
+                hat = getattr(model, hat_name)
+                prev = getattr(model, copia)
+                setattr(model, f"link_{state}",
+                        pyo.Constraint(index_set, rule=lambda m, *idx, _p=prev, _h=hat: _p[idx] == _h[idx]))
+                link.update(hat=hat_name, prev=copia)
+            self.state_links.append(link)
+
+    def capacidad_heredada_cohortes(self):
+        """Capacidad de inicio de año de la cohorte mas gastada si ninguna se
+        reemplaza: el minimo de la heredada sobre las cohortes con baterias que
+        siguen del año anterior. None en el primer año o sin cohortes que sigan.
+        La usa day_blocks para fijar b_bar en los sub-bloques diarios."""
+        m = self.model
+        if getattr(m, "cohL_hat", None) is None:
+            return None
+        y = self.year
+        caps = [value(m.cohL_hat[c]) for (c, yy) in m.coh_L if yy == y and c < y]
+        caps += [value(m.cohP_hat[p]) for (p, yy) in m.coh_P
+                 if yy == y and p < y and value(m.cohA_hat[p]) > 0.5]
+        return min(caps) if caps else None
+
     def _add_state_linking(self, model):
         self._add_linear_state(model, "N_bays", "N_bays",
                                model.Delta_N_bays, model.N_bays, model.stations_set)
@@ -318,12 +374,35 @@ class YearBlockBuilder(object):
 
         self._add_degradation_state(model)
 
+    def _cota_credito_futuro(self, model):
+        """Cota superior del credito por valor residual de las baterias en los años
+        posteriores a este (solo con cohortes; 0 sin ellas o en el ultimo año).
+
+        El costo neto de cada año ya no es >= 0: el credito de las baterias que
+        salen con su LHD y el del final del horizonte se restan sin un costo en
+        el mismo año. Un reemplazo no: paga c_bat y acredita a lo mas c_bat en el
+        mismo año (neto >= 0). Asi Phi_{y+1} >= -(salidas posteriores a y + final)
+        con cada bateria valorada a lo mas como nueva (c_bat_replace), y en el
+        final a lo mas los LHD del ultimo año mas el pool maximo (coh_Pmax)."""
+        if self.is_last_year or not self.constraint_rules.usa_cohortes():
+            return 0.0
+        ob = self.objective_rules
+        dc = ob.datos_cohortes(model)
+        cb = value(model.c_bat_replace)
+        y, T = self.year, dc["years"][-1]
+        salida = sum(x * cb * value(ob._df_inicio(model, t)) for (c, t), x in dc["X"].items() if t > y)
+        n_T = sum(n for (c, t), n in dc["L"].items() if t == T)
+        final = cb * value(ob._discount_factor(model, T)) * (n_T + value(model.coh_Pmax))
+        return float(salida + final)
+
     def _add_cost_to_go(self, model):
-        # Todos los terminos de costo son no negativos, por lo que Phi_{y+1} >= 0
-        # siempre: alpha >= 0 es una cota inferior trivial valida que evita que
-        # el forward quede no acotado en la primera iteracion, cuando todavia no
-        # hay ningun corte.
-        model.alpha = pyo.Var(domain=pyo.NonNegativeReals)
+        # Sin cohortes todos los terminos de costo son no negativos, por lo que
+        # Phi_{y+1} >= 0 siempre: alpha >= 0 es una cota inferior trivial valida
+        # que evita que el forward quede no acotado en la primera iteracion,
+        # cuando todavia no hay ningun corte. Con cohortes el credito por valor
+        # residual puede dejar negativo el costo de los años que siguen, y la cota
+        # trivial pasa a ser -(credito maximo posible), ver _cota_credito_futuro.
+        model.alpha = pyo.Var(domain=pyo.Reals, bounds=(-self._cota_credito_futuro(model), None))
         model.cuts = pyo.ConstraintList()
         if self.is_last_year:
             # El ultimo año no tiene futuro. Sin fijar esto las cotas quedan mal
@@ -375,7 +454,7 @@ class YearBlockBuilder(object):
         """[(state_name, idx, VarData)] de las decisiones que se encajan."""
         out = []
         for link in self.state_links:
-            if link["state"] == "D":
+            if link["state"] == "D" or not link.get("caja", True):
                 continue
             es_global = link.get("kind") == "global_once"
             if es_global and link["hat"] is not None:
