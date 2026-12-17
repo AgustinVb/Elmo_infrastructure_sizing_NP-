@@ -58,6 +58,9 @@ def main():
     ap.add_argument("--respaldo", default=None, help="incumbente_respaldo.pkl (alternativa a --solucion)")
     ap.add_argument("--ub_esperado", type=float, default=None,
                     help="costo del incumbente; si se da, el pulido tiene que reproducirlo")
+    ap.add_argument("--solo_validar", action="store_true",
+                    help="solo reconstruye --solucion en el monolitico (todas las enteras fijas, LP) "
+                         "y la compara con --ub_esperado (como en battery_swapping_multiaño)")
     ap.add_argument("--solo_mejorar", action="store_true",
                     help="solo el paso final de mejorar UB sobre el incumbente (sin Fase 1 ni 2)")
     ap.add_argument("--mejor_ub", type=float, default=None, help="mejor UB conocida, solo para comparar")
@@ -84,6 +87,8 @@ def main():
     a = ap.parse_args()
     if a.solucion and a.respaldo:
         ap.error("--solucion y --respaldo son excluyentes")
+    if a.solo_validar and not (a.solucion and a.ub_esperado is not None):
+        ap.error("--solo_validar necesita --solucion y --ub_esperado")
     os.makedirs(a.out, exist_ok=True)
     t0 = time.time()
 
@@ -131,9 +136,17 @@ def main():
             # esperado no se compara.
             print(f"[LS] incumbente de capacidad unica llevado a cohortes: costo con cohortes "
                   f"{costo0:,.2f} (el esperado es del otro modelo, no se compara)", flush=True)
+            if a.solo_validar:
+                print("[LS] ABORTA: la solucion no trae las variables de cohortes (Rc_L.json); "
+                      "no es una solucion del modelo con cohortes")
+                return 1
         elif esperado is not None and abs(costo0 - esperado) > 1e-6 * abs(esperado):
             print("[LS] ABORTA: el incumbente no se reconstruye bien")
             return 1
+        if a.solo_validar:
+            print(f"[LS] VALIDADA: la solucion es factible en el monolitico y cuesta {costo0:,.2f} "
+                  f"(esperado {esperado:,.2f}, desvio {abs(costo0 - esperado) / abs(esperado):.2e})", flush=True)
+            return 0
     elif a.solo_mejorar:
         ap.error("--solo_mejorar necesita --solucion o --respaldo")
 

@@ -292,6 +292,13 @@ class NestedBendersSolver(object):
         self.free_maintenance = free_maintenance
         self.pause_scheme = pause_scheme
 
+        from src.optimization.functions import cohortes_activas
+        if macroblock_forward and cohortes_activas():
+            # Los macrobloques fijan una capacidad unica de flota por año
+            # (macroblocks.coordinate_b_bar); con cohortes no hay tal capacidad.
+            raise ValueError("--macroblock_forward no soporta el reemplazo por cohortes "
+                             "(ELMO_COHORTES=1)")
+
         self.blocks = self._build_blocks(block_build_jobs)
 
         self.cut_manager = BendersCutManager()

@@ -856,11 +856,13 @@ def main() -> None:
                     f"{info['n_ciclos']:.1f}",
                     f"{info['d_kwh']:.1f}",
                     "SI" if info["replaced"] else "NO",
+                    f"{info['n_replaced']:.0f}",
                     f"{info['replace_cost']:.2f}",
                 ])
             print(make_table(
                 "DEGRADACION BATERIA ON-BOARD",
-                ["Año", "B [kWh] (inicio)", "% b_max", "EFC año", "D [kWh] (fin)", "Reemplazo", "Costo reemplazo"],
+                ["Año", "B [kWh] (inicio)", "% b_max", "EFC año", "D [kWh] (fin)", "Reemplazo",
+                 "Baterías reemplazadas", "Costo reemplazo"],
                 rows,
             ))
             print()
@@ -896,14 +898,93 @@ def main() -> None:
                 ["Costo inversión BESS",         f"{costs['bess_inv_cost']:.2f}"],
                 ["Costo operación BESS",         f"{costs['bess_op_cost']:.2f}"],
                 ["Costo reemplazo batería",      f"{costs.get('battery_replace_cost', 0.0):.2f}"],
+            ]
+            if costs.get("modelo"):
+                rows += [
+                    ["Costo baterías originales LHD", f"{costs['battery_initial_cost']:.2f}"],
+                    ["Crédito valor residual baterías", f"{-costs['battery_residual_credit']:.2f}"],
+                ]
+            rows += [
                 ["Costo potencia punta",         f"{costs['power_cost']:.2f}"],
                 ["Costo penalidad",              f"{costs['penalty_cost']:.2f}"],
                 ["COSTO TOTAL",                  f"{costs['total_cost']:.2f}"],
             ]
             print(make_table("COSTOS", ["Concepto", "Valor"], rows))
             print()
+            if costs.get("modelo"):
+                imprimir_modelo(costs)
+                imprimir_cohortes(costos_modelo(root))
     except Exception as ex:
         print(make_table("COSTOS", ["Estado", "Detalle"], [["OMITIDO", f"No se pudo calcular: {ex}"]]))
+        print()
+
+
+# Terminos del objetivo (ObjectiveRules.total_cost) contra los del consumer.
+CONTROL_MODELO = [
+    ("Energía de red",            ("grid_energy_cost",),     ("lhd_charge_cost",)),
+    ("Potencia punta",            ("power_cost",),           ("power_cost",)),
+    ("Inversión estaciones",      ("investment_cost",),      ("inversion_cost", "station_constant_cost")),
+    ("Inversión subestación",     ("substation_cost",),      ("substation_investment_cost",)),
+    ("Inversión generación",      ("gen_inv_cost",),         ("gen_investment_cost",)),
+    ("O&M generación",            ("gen_op_cost",),          ("gen_op_cost",)),
+    ("Inversión BESS",            ("bess_inv_cost",),        ("bess_investment_cost",)),
+    ("O&M BESS",                  ("bess_op_cost",),         ("bess_op_cost",)),
+    ("Reemplazo baterías",        ("battery_replace_cost",), ("battery_replace_cost",)),
+    ("Baterías originales LHD",   ("battery_initial_cost",), ("battery_initial_cost",)),
+]
+TOL_CONTROL_USD = 1.0
+
+
+def imprimir_modelo(costs: Dict[str, Any]) -> None:
+    """Valor residual de las baterias retiradas y control termino a termino del
+    consumer contra el objetivo del modelo (costos_modelo.json)."""
+    cm = costs["modelo"]
+    conv = cm.get("convenciones", {})
+    partes = costs["credito_partes"]
+    print(make_table("VALOR RESIDUAL BATERIAS RETIRADAS", ["Concepto", "Valor"], [
+        ["Al reemplazar (inicio del año) (USD)", f"{partes.get('reemplazo', 0.0):.2f}"],
+        ["Al salir con su LHD (inicio del año) (USD)", f"{partes.get('salida', 0.0):.2f}"],
+        ["Final del horizonte (USD)", f"{partes.get('final', 0.0):.2f}"],
+        ["Total crédito (USD)", f"{costs['battery_residual_credit']:.2f}"],
+        ["Segunda vida [USD/kWh]", f"{conv.get('segunda_vida_usd_kwh', 0.0):g}"],
+        ["Inversión y reemplazos", "fin de año" if conv.get("inversion_fin_de_anio") else "inicio de año"],
+    ]))
+    print()
+    rows, peor = [], 0.0
+    for nombre, k_cons, k_mod in CONTROL_MODELO:
+        a = sum(_as_float(costs.get(k), 0.0) for k in k_cons)
+        b = sum(_as_float(cm["terminos"].get(k), 0.0) for k in k_mod)
+        rows.append([nombre, f"{a:.2f}", f"{b:.2f}", f"{a - b:.2f}"])
+        peor = max(peor, abs(a - b))
+    a, b = costs["total_cost"], _as_float(cm.get("total"), 0.0)
+    rows.append(["COSTO TOTAL", f"{a:.2f}", f"{b:.2f}", f"{a - b:.2f}"])
+    peor = max(peor, abs(a - b))
+    print(make_table("CONTROL CONTRA EL MODELO", ["Término", "Consumer", "Modelo", "Diferencia"], rows))
+    print("CONTROL: " + ("OK, el consumer reproduce el objetivo del modelo" if peor <= TOL_CONTROL_USD else
+                         f"ADVERTENCIA, diferencia maxima {peor:,.2f} USD con costos_modelo.json"))
+    print()
+
+
+def imprimir_cohortes(cm: Optional[Dict[str, Any]]) -> None:
+    """Trayectoria de cada cohorte de baterias (costos_modelo.json): las de los LHD
+    (cohorte = año de entrada del LHD) y, en swap, las del pool (año de compra)."""
+    if not cm or not cm.get("convenciones", {}).get("cohortes"):
+        return
+    for clave, titulo, col_n in (("cohortes_L", "COHORTES DE BATERIAS LHD", "Baterías"),
+                                 ("cohortes_P", "COHORTES DE BATERIAS POOL", "Baterías")):
+        coh = cm.get(clave) or {}
+        if not coh:
+            continue
+        rows = []
+        for c in sorted(coh, key=lambda x: int(x)):
+            info = coh[c]
+            for y in sorted(info["por_año"], key=lambda x: int(x)):
+                v = info["por_año"][y]
+                n = v.get("n", info.get("compradas", 0))
+                rows.append([c, y, f"{n:.0f}", f"{v['cap_inicio']:.1f}", f"{v['cap_fin']:.1f}",
+                             "SI" if v.get("reemplazo") else "NO", f"{v.get('salen_inicio', 0):.0f}"])
+        print(make_table(titulo, ["Cohorte", "Año", col_n, "Cap. inicio [kWh]", "Cap. fin [kWh]",
+                                  "Reemplazo", "Salen al inicio"], rows))
         print()
 
 
@@ -956,6 +1037,35 @@ def _residual_value_factor(vida: float, r: float, years_sorted: List[int]) -> fl
     if not years_sorted or vida <= 0:
         return 0.0
     return max(0.0, 1.0 - len(years_sorted) / vida) * _year_discount_factor(r, years_sorted[-1], years_sorted)
+
+
+# ---- Objetivo del modelo (desglose_costos.py) y convencion de descuento ----
+# Desde el modelo con cohortes (2026-12-16) cada solucion trae costos_modelo.json:
+# el objetivo evaluado termino a termino sobre la solucion. Es la referencia de
+# este reporte: los costos que se pueden recalcular desde los JSON se recalculan
+# y se controlan contra el (tabla CONTROL CONTRA EL MODELO); los que dependen de
+# las cohortes (reemplazos por cohorte, baterias originales, valor residual de las
+# retiradas) se toman de ahi. Sin costos_modelo.json la solucion es anterior y se
+# reporta como antes.
+
+def costos_modelo(root: Path) -> Optional[Dict[str, Any]]:
+    p = Path(root) / "costos_modelo.json"
+    return load_json(p) if p.exists() and not is_effectively_empty_json(p) else None
+
+
+def inversion_al_inicio(root: Path) -> bool:
+    """True si la solucion paga la inversion y los reemplazos al INICIO del año
+    (1/(1+r)^(pos-1), _df_inicio de ObjectiveRules; modelo desde 2026-12-16); False
+    para las soluciones anteriores (o con ELMO_INVERSION_FIN_ANIO=1)."""
+    cm = costos_modelo(root)
+    return bool(cm) and not cm.get("convenciones", {}).get("inversion_fin_de_anio", True)
+
+
+def _inv_discount_factor(r: float, year: Any, years_sorted: List[int], inicio: bool) -> float:
+    """Descuento de un pago de inversion o reemplazo del año: al inicio del año
+    con la convencion nueva, al final con la antigua."""
+    f = _year_discount_factor(r, year, years_sorted)
+    return f * (1.0 + r) if inicio else f
 
 
 def _indexed_vars_by_year(path: Optional[Path], outer_candidates: Tuple[str, ...] = ("k", "_1")) -> Dict[str, Dict[str, float]]:
@@ -1227,6 +1337,7 @@ def calculate_investment_cost(root: Path) -> float:
     delta_x_by_station = _indexed_vars_by_year(find_json_in_folder(root, "Delta_X.json"))
     delta_n_by_station = _indexed_vars_by_year(find_json_in_folder(root, "Delta_N_chargers.json"))
     stations = sorted(set(delta_x_by_station) | set(delta_n_by_station))
+    inicio = inversion_al_inicio(root)
 
     years_sorted = _get_years_sorted(params)
     has_degradation = _has_degradation_data(params)
@@ -1242,7 +1353,7 @@ def calculate_investment_cost(root: Path) -> float:
                 p_station.get(k, 0.0) * dx.get(y_key, 0.0)
                 + (p_bays.get(k, 0.0) + charger_cost + p_char_sp.get(k, 0.0)) * dn.get(y_key, 0.0)
             )
-            df = _year_discount_factor(discount_r, y, years_sorted)
+            df = _inv_discount_factor(discount_r, y, years_sorted, inicio)
             total += yearly * df
 
     return total
@@ -1284,7 +1395,7 @@ def calculate_substation_cost(root: Path) -> float:
     if first_year is None:
         return 0.0
 
-    df = _year_discount_factor(discount_r, first_year, years_sorted)
+    df = _inv_discount_factor(discount_r, first_year, years_sorted, inversion_al_inicio(root))
     return sum(c_inv_ssee.get(k, 0.0) * v * df for k, v in pmax_by_station.items())
 
 
@@ -1597,7 +1708,7 @@ def calculate_gen_costs(root: Path) -> Dict[str, Any]:
         inv = residual = 0.0
         if first_year is not None:
             inv = units * c_inv.get(g, 0.0) * p_max.get(g, 0.0) \
-                * _year_discount_factor(discount_r, first_year, years_sorted)
+                * _inv_discount_factor(discount_r, first_year, years_sorted, inversion_al_inicio(root))
             residual = units * c_inv.get(g, 0.0) * p_max.get(g, 0.0) \
                 * _residual_value_factor(vida.get(g, 0.0), discount_r, years_sorted)
             inv -= residual                      # neto, como en el objetivo
@@ -1682,7 +1793,8 @@ def calculate_bess_costs(root: Path) -> Dict[str, Any]:
     for h in stor_set:
         inv = residual = 0.0
         if first_year is not None:
-            inv = units_final * c_inv.get(h, 0.0) * _year_discount_factor(discount_r, first_year, years_sorted)
+            inv = units_final * c_inv.get(h, 0.0) \
+                * _inv_discount_factor(discount_r, first_year, years_sorted, inversion_al_inicio(root))
             residual = units_final * c_inv.get(h, 0.0) \
                 * _residual_value_factor(vida.get(h, 0.0), discount_r, years_sorted)
             inv -= residual                      # neto, como en el objetivo
@@ -1775,12 +1887,19 @@ def calculate_battery_degradation_metrics(root: Path) -> Dict[str, Any]:
     total_replace_cost = 0.0
     n_replacements = 0
 
+    # Con cohortes se reemplazan solo las cohortes con Rc_L = 1: las baterias
+    # reemplazadas de cada año vienen de costos_modelo.json (desglose_costos.py).
+    cm = costos_modelo(root)
+    reemplazadas = {str(k): _as_float(v, 0.0) for k, v in (cm or {}).get("baterias_reemplazadas", {}).items()}
+    inicio = inversion_al_inicio(root)
+
     for y in years:
         b_bar = b_bar_map.get(y, 0.0)
         # R=0 no se exporta (binarias solo guardan valores en 1) -> default 0.0
         replaced = r_map.get(y, 0.0) >= 0.5
-        disc = _year_discount_factor(discount_r, y, years_sorted_int)
-        cost_y = n_elhd_y.get(y, n_elhd) * c_bat_replace * disc if replaced else 0.0
+        disc = _inv_discount_factor(discount_r, y, years_sorted_int, inicio)
+        n_repl = reemplazadas.get(y, 0.0) if cm else (n_elhd_y.get(y, n_elhd) if replaced else 0.0)
+        cost_y = n_repl * c_bat_replace * disc
         total_replace_cost += cost_y
         if replaced:
             n_replacements += 1
@@ -1790,6 +1909,7 @@ def calculate_battery_degradation_metrics(root: Path) -> Dict[str, Any]:
             "n_ciclos":     n_ciclos_map.get(y, 0.0),
             "d_kwh":        d_map.get(y, 0.0),
             "replaced":     replaced,
+            "n_replaced":   n_repl,
             "replace_cost": cost_y,
         }
 
@@ -1875,11 +1995,26 @@ def calculate_total_costs(root: Path) -> Dict[str, float]:
         print(f"Advertencia al calcular costo de reemplazo de batería: {ex}")
         battery_replace_cost = 0.0
 
+    # Modelo con cohortes: baterias originales de los LHD y valor residual de las
+    # baterias retiradas (reemplazo, salida con su LHD, final del horizonte), de
+    # costos_modelo.json (dependen de la trayectoria de cada cohorte).
+    cm = costos_modelo(root)
+    battery_initial_cost = battery_residual_credit = 0.0
+    credito_partes: Dict[str, float] = {}
+    if cm:
+        battery_initial_cost = float(cm["terminos"].get("battery_initial_cost", 0.0))
+        credito_partes = {k: float(v) for k, v in cm.get("credito_baterias", {}).items()}
+        battery_residual_credit = sum(credito_partes.values())
+
     total_cost = (investment_cost + substation_cost + grid_energy_cost + power_cost + penalty_cost
                   + gen_inv_cost + gen_op_cost + bess_inv_cost + bess_op_cost
-                  + battery_replace_cost)
+                  + battery_replace_cost + battery_initial_cost - battery_residual_credit)
 
     return {
+        "modelo":               cm,
+        "battery_initial_cost": battery_initial_cost,
+        "battery_residual_credit": battery_residual_credit,
+        "credito_partes":       credito_partes,
         "energy_cost":          energy_cost,
         "grid_energy_cost":     grid_energy_cost,
         "grid_energy_kwh":      grid_energy_kwh,

@@ -78,8 +78,11 @@ def inversion_fin_de_anio():
 # baterias que se retiran, lineal en la capacidad entre el piso (V2v, segunda vida)
 # y una nueva (c_bat_replace): se acredita al reemplazar, al salir con su LHD y al
 # final del horizonte. La bateria original de cada LHD se cobra al entrar el LHD.
-# Solo en el modelo completo (monolitico y L-shaped); los bloques anuales del
-# Nested Benders siguen con la capacidad unica.
+# Vale en el modelo completo (monolitico y L-shaped) y en los bloques anuales del
+# Nested Benders (2026-12-17): ahi cada bloque tiene las cohortes de SU año y la
+# capacidad de fin de año de cada cohorte pasa al siguiente como estado (copia
+# cEh_L; ver YearBlockBuilder._add_cohort_states). Los macrobloques
+# (--macroblock_forward) no las soportan.
 def cohortes_activas():
     return os.environ.get("ELMO_COHORTES", "0") in ("1", "true", "True")
 
@@ -300,20 +303,35 @@ class OptRules(object):
         return sorted(self.time_series.years)[0]
 
     def usa_cohortes(self):
-        """Reemplazo por cohortes (ELMO_COHORTES=1) en el modelo completo; los
-        bloques anuales y los macrobloques siguen con la capacidad unica."""
+        """Reemplazo por cohortes (ELMO_COHORTES=1), en el modelo completo y en los
+        bloques anuales de la descomposicion; los macrobloques no las soportan
+        (driver.py rechaza --macroblock_forward con cohortes)."""
         return (cohortes_activas() and self.mine_system.battery_degradation is not None
-                and not self.is_decomposed_block and self.macroblock is None)
+                and self.macroblock is None)
 
     def datos_cohortes(self, model):
-        """Cohortes de LHD (cohortes_lhd) de la flota activa n_elhd_bd."""
+        """Cohortes de LHD (cohortes_lhd) de la flota activa del HORIZONTE COMPLETO
+        (misma cuenta que n_elhd_bd), tambien en un bloque de un solo año."""
         cache = getattr(model, "_datos_cohortes", None)
         if cache is None:
-            serie = {y: int(pyo.value(model.n_elhd_bd[y])) for y in model.years}
+            años = sorted(self.time_series.years)
+            if self.mine_system.fleet_by_year is not None:
+                serie = {y: int(self.mine_system.fleet_by_year.get_n_active(y)) for y in años}
+            else:
+                serie = {y: len(model.elhd_set) for y in años}
             L, X, entradas = cohortes_lhd(serie)
-            cache = {"L": L, "X": X, "entradas": entradas, "years": sorted(model.years)}
+            cache = {"L": L, "X": X, "entradas": entradas, "years": años}
             model._datos_cohortes = cache
         return cache
+
+    def _coh_cE_prev(self, model, c, y):
+        """Capacidad de la cohorte c al final de y-1: la variable del modelo si
+        y-1 esta en el modelo, si no (bloque anual) la copia heredada cEh_L."""
+        años = self.datos_cohortes(model)["years"]
+        yp = años[años.index(y) - 1]
+        if yp in model.years:
+            return model.cE_L[c, yp]
+        return model.cEh_L[c]
 
     def create_pyo_object(self, object_type, model, object_name, sets, rule, domain=pyo.Reals):
         start = time.time()
@@ -1115,11 +1133,18 @@ class BoundRules(OptRules):
                 # Cohortes (ver cohortes_activas): (c, y) cohorte c viva el año y;
                 # cS/cE capacidad de inicio/fin de año; Rc_L = 1 si se reemplaza
                 # al inicio de y (y posterior a la entrada); om_L = Rc_L * cE[y-1].
+                # En un bloque anual, solo las cohortes vivas en su año; la
+                # capacidad de fin del año anterior entra por la copia cEh_L
+                # (indices globales coh_glob_L) que liga YearBlockBuilder, y la
+                # expresion coh_xL da el estado de fin de año (0 si la cohorte
+                # no existe ese año) para los enlaces de la descomposicion.
                 dc = self.datos_cohortes(model)
-                pares = sorted(dc["L"])
+                en = set(model.years)
+                pares = sorted(par for par in dc["L"] if par[1] in en)
                 rep = [(c, y) for (c, y) in pares if y > c]
                 model.coh_L = pyo.Set(dimen=2, initialize=pares, ordered=True)
                 model.coh_L_rep = pyo.Set(dimen=2, initialize=rep, ordered=True)
+                model.coh_glob_L = pyo.Set(initialize=sorted(dc["entradas"]), ordered=True)
                 model.cS_L = pyo.Var(model.coh_L, domain=pyo.NonNegativeReals, bounds=(B_L, B_U))
                 model.cE_L = pyo.Var(model.coh_L, domain=pyo.NonNegativeReals, bounds=(B_L, B_U))
                 model.Rc_L = pyo.Var(model.coh_L_rep, domain=pyo.Binary)
@@ -1127,6 +1152,11 @@ class BoundRules(OptRules):
                 for (c, y) in pares:
                     if y == c:
                         model.cS_L[c, y].fix(B_U)
+                if self.is_decomposed_block and dc["years"][0] not in en:
+                    model.cEh_L = pyo.Var(model.coh_glob_L, domain=pyo.NonNegativeReals, bounds=(0, B_U))
+                model.coh_xL = pyo.Expression(
+                    model.coh_glob_L, model.years,
+                    rule=lambda m, c, y: m.cE_L[c, y] if (c, y) in m.coh_L else 0.0)
 
         model.M = pyo.Var(model.Y_INDEX, domain=pyo.NonNegativeReals)
 
@@ -1674,7 +1704,9 @@ class ConstraintRules(OptRules):
         viva) y R[y] queda como indicador agregado (algun reemplazo ese año)."""
         gam = model.gamma_coef
         B_L, B_U = value(model.B_L), value(model.B_U)
-        prev = self._prev_year
+        # La capacidad de fin del año anterior: en un bloque anual, la copia
+        # heredada (_coh_cE_prev).
+        cEp = lambda m, c, y: self._coh_cE_prev(m, c, y)
         rep_L = list(model.coh_L_rep)
 
         model.coh_fade_L = pyo.Constraint(model.coh_L, rule=lambda m, c, y:
@@ -1683,9 +1715,9 @@ class ConstraintRules(OptRules):
         # recuperada al costo NETO del reemplazo, k*(B_U*Rc - om) con el valor
         # residual lineal; sin esto la relajacion LP recuperaba capacidad gratis.
         model.coh_link_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
-                                          m.cS_L[c, y] <= m.cE_L[c, prev(y)] + B_U * m.Rc_L[c, y] - m.om_L[c, y])
+                                          m.cS_L[c, y] <= cEp(m, c, y) + B_U * m.Rc_L[c, y] - m.om_L[c, y])
         model.coh_lower_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
-                                           m.cS_L[c, y] >= m.cE_L[c, prev(y)] - B_U * m.Rc_L[c, y])
+                                           m.cS_L[c, y] >= cEp(m, c, y) - B_U * m.Rc_L[c, y])
         model.coh_repl_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
                                           m.cS_L[c, y] >= B_U * m.Rc_L[c, y])
 
@@ -1697,11 +1729,11 @@ class ConstraintRules(OptRules):
 
         # om = Rc * cE[y-1] (capacidad retirada al reemplazar), exacta con Rc binaria.
         model.coh_om1_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
-                                         m.om_L[c, y] <= m.cE_L[c, prev(y)] - B_L * (1 - m.Rc_L[c, y]))
+                                         m.om_L[c, y] <= cEp(m, c, y) - B_L * (1 - m.Rc_L[c, y]))
         model.coh_om2_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
                                          m.om_L[c, y] <= B_U * m.Rc_L[c, y])
         model.coh_om3_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
-                                         m.om_L[c, y] >= m.cE_L[c, prev(y)] - B_U * (1 - m.Rc_L[c, y]))
+                                         m.om_L[c, y] >= cEp(m, c, y) - B_U * (1 - m.Rc_L[c, y]))
         model.coh_om4_L = pyo.Constraint(model.coh_L_rep, rule=lambda m, c, y:
                                          m.om_L[c, y] >= B_L * m.Rc_L[c, y])
 
@@ -1807,6 +1839,11 @@ class ConstraintRules(OptRules):
                     # Capacidad fisicamente consistente (ver b_y_link_lower).
                     model.b_y_link_lower = pyo.Constraint(model.later_years_set, rule=self.b_y_link_lower)
                     model.b_y_replace = pyo.Constraint(model.later_years_set, rule=self.b_y_replace)
+            elif self.usa_cohortes():
+                # Bloque anual con cohortes: la cadena por cohorte es del propio
+                # año (la capacidad heredada entra por la copia cEh_L), asi que
+                # se arma aca; YearBlockBuilder ya no agrega b_y_link_local.
+                self.build_cohort_block(model)
 
         model.daily_production      = pyo.Constraint(model.years, model.days, rule=self.daily_production)
         model.production            = pyo.Constraint(model.years, model.days, model.nodes_set, rule=self.production)
@@ -2082,7 +2119,7 @@ class ObjectiveRules(OptRules):
             return 0
         dc = self.datos_cohortes(model)
         return sum(n * model.c_bat_replace * self._df_inicio(model, c)
-                   for c, n in dc["entradas"].items())
+                   for c, n in dc["entradas"].items() if c in model.years)
 
     def _valor_bateria(self, model):
         """(V2v, k): valor de una bateria retirada = V2v + k (cap - B_L), lineal
@@ -2104,14 +2141,13 @@ class ObjectiveRules(OptRules):
         dc = self.datos_cohortes(model)
         Lc, X = dc["L"], dc["X"]
         T = dc["years"][-1]
-        prev = lambda y: dc["years"][dc["years"].index(y) - 1]
         V2v, k = self._valor_bateria(model)
         B_L = value(model.B_L)
         reemplazo = sum(self._df_inicio(model, y) * Lc[(c, y)]
                         * (V2v * model.Rc_L[c, y] + k * (model.om_L[c, y] - B_L * model.Rc_L[c, y]))
                         for (c, y) in model.coh_L_rep)
-        salida = sum(self._df_inicio(model, y) * x * (V2v + k * (model.cE_L[c, prev(y)] - B_L))
-                     for (c, y), x in X.items())
+        salida = sum(self._df_inicio(model, y) * x * (V2v + k * (self._coh_cE_prev(model, c, y) - B_L))
+                     for (c, y), x in X.items() if y in model.years)
         final = self._discount_factor(model, T) * sum(
             Lc[(c, y)] * (V2v + k * (model.cE_L[c, y] - B_L)) for (c, y) in model.coh_L if y == T)
         if partes:
